@@ -611,7 +611,7 @@ export default function ProductsPage() {
             </div>
             <div className="p-6 space-y-4">
               <p className="text-sm text-gray-600">
-                "{form.name}" has never been tracked in Inventory. Switching it to a Stock Item will
+                &quot;{form.name}&quot; has never been tracked in Inventory. Switching it to a Stock Item will
                 start tracking it from now on. Enter what&apos;s currently on hand so quantity and
                 cost stay accurate — leave at 0 if there&apos;s none yet.
               </p>
