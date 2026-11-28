@@ -52,6 +52,7 @@ type NavItem = {
   href: string;
   icon: typeof HomeIcon;
   module?: string; // hidden unless this module is enabled for the company
+  feature?: string; // hidden unless this company setting (see src/lib/<module>/settings.ts) is also on
 };
 
 type NavGroup = {
@@ -105,7 +106,7 @@ const navigationGroups: NavGroup[] = [
     name: 'Inventory',
     items: [
       { name: 'Products & Services', href: '/dashboard/inventory', icon: CubeIcon, module: 'inventory' },
-      { name: 'Stock Requisitions', href: '/dashboard/requisitions', icon: ClipboardDocumentListIcon, module: 'inventory' },
+      { name: 'Stock Requisitions', href: '/dashboard/requisitions', icon: ClipboardDocumentListIcon, module: 'inventory', feature: 'requisitions_enabled' },
       { name: 'Fixed Assets', href: '/dashboard/assets', icon: BuildingOfficeIcon, module: 'inventory' },
     ]
   },
@@ -207,6 +208,20 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const subscriptionStatus = company?.subscription_status || '';
   const trialEndDate = company?.trial_ends_at || undefined;
   const [companySwitcherOpen, setCompanySwitcherOpen] = useState(false);
+  // Feature flags for nav items with a `feature` key - sub-toggles within an enabled module,
+  // e.g. Stock Requisitions inside Inventory (see src/lib/inventory/settings.ts). Defaults to
+  // on, matching each module's own settings default, until loaded.
+  const [featureFlags, setFeatureFlags] = useState<Record<string, boolean>>({});
+  const hasInventoryModule = enabledModules.includes('inventory');
+  useEffect(() => {
+    if (!company?.id || !hasInventoryModule) return;
+    fetch(`/api/companies/inventory-settings?company_id=${company.id}`, { credentials: 'include' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setFeatureFlags((f) => ({ ...f, requisitions_enabled: data.data.requisitions_enabled }));
+      })
+      .catch(() => {});
+  }, [company?.id, hasInventoryModule]);
   // App header: breadcrumbs from the URL and menu; title and buttons from the page's <PageHeader>
   const { actionsSlot, setActionsSlot, title: pageTitle, setTitle: setPageTitle } = usePageHeaderState();
   const breadcrumbs = buildBreadcrumbs(
@@ -222,6 +237,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       items: group.items.filter(
         (item) =>
           (!item.module || enabledModules.includes(item.module)) &&
+          (!item.feature || featureFlags[item.feature] !== false) &&
           userHasAccess(item.href, navRole)
       ),
     }))
