@@ -70,6 +70,11 @@ export default function ProductsPage() {
   const [form, setForm] = useState({ ...emptyForm });
   const [saving, setSaving] = useState(false);
 
+  // Confirmation step for turning on stock tracking for a product that wasn't tracked before
+  const [showTrackingConfirm, setShowTrackingConfirm] = useState(false);
+  const [openingQty, setOpeningQty] = useState(0);
+  const [openingCost, setOpeningCost] = useState(0);
+
   // Scan-to-register state
   const [showScanModal, setShowScanModal] = useState(false);
   const [scanValue, setScanValue] = useState('');
@@ -102,6 +107,7 @@ export default function ProductsPage() {
 
   const openCreate = () => {
     setEditProduct(null);
+    setShowTrackingConfirm(false);
     // Goods are created far more often than services, so default to the goods type:
     // a tracked stock item when the Inventory module is active, otherwise a plain priced product.
     setForm({
@@ -114,6 +120,7 @@ export default function ProductsPage() {
 
   const openEdit = (p: Product) => {
     setEditProduct(p);
+    setShowTrackingConfirm(false);
     setForm({
       name: p.name,
       sku: p.sku || '',
@@ -133,6 +140,18 @@ export default function ProductsPage() {
   const handleSave = async () => {
     if (!form.name.trim()) { toast.error('Name is required'); return; }
     if (!company) return;
+
+    // Switching an existing, untracked item to Stock Item is the moment it starts being
+    // tracked - ask for what's on hand first instead of silently flipping the flag, so
+    // quantity and cost stay backed by a real opening-stock lot.
+    const startsTracking = !!editProduct && !editProduct.track_inventory && form.product_type === 'inventory';
+    if (startsTracking && !showTrackingConfirm) {
+      setOpeningQty(0);
+      setOpeningCost(Number(form.cost_price) || 0);
+      setShowTrackingConfirm(true);
+      return;
+    }
+
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
@@ -141,10 +160,15 @@ export default function ProductsPage() {
         tax_rate: form.is_taxable ? form.tax_rate / 100 : 0,
         company_id: company.id,
       };
-      // Only set stock tracking when creating. Editing a type must not switch tracking off
-      // on an item that already has stock.
+      // Only set stock tracking when creating, or when the confirmation above just turned
+      // it on. Editing a type must not otherwise switch tracking off on an item that
+      // already has stock.
       if (!editProduct) {
         payload.track_inventory = hasInventory && form.product_type === 'inventory';
+      } else if (startsTracking) {
+        payload.track_inventory = true;
+        payload.opening_quantity = openingQty;
+        payload.opening_cost = openingCost;
       }
       let res: Response;
       if (editProduct) {
@@ -166,8 +190,9 @@ export default function ProductsPage() {
         const err = await res.json();
         throw new Error(err.error || 'Failed to save');
       }
-      toast.success(editProduct ? 'Product updated' : 'Product created');
+      toast.success(editProduct ? (startsTracking ? 'Product updated — now tracked in Inventory' : 'Product updated') : 'Product created');
       setShowModal(false);
+      setShowTrackingConfirm(false);
       loadProducts();
     } catch (e: any) {
       toast.error(e.message);
@@ -568,6 +593,43 @@ export default function ProductsPage() {
               <button onClick={() => setShowModal(false)} className="btn-secondary">Cancel</button>
               <button onClick={handleSave} disabled={saving} className="btn-primary">
                 {saving ? 'Saving...' : editProduct ? 'Update Product' : 'Create Product'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Confirm turning on stock tracking for a previously-untracked product */}
+      {showTrackingConfirm && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm lg:pl-64">
+          <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md">
+            <div className="flex items-center justify-between p-6 border-b">
+              <h2 className="text-lg font-bold text-gray-900">Start tracking stock?</h2>
+              <button onClick={() => setShowTrackingConfirm(false)} className="p-1.5 rounded-lg hover:bg-gray-100">
+                <XMarkIcon className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-6 space-y-4">
+              <p className="text-sm text-gray-600">
+                &quot;{form.name}&quot; has never been tracked in Inventory. Switching it to a Stock Item will
+                start tracking it from now on. Enter what&apos;s currently on hand so quantity and
+                cost stay accurate — leave at 0 if there&apos;s none yet.
+              </p>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="label">Quantity on hand</label>
+                  <NumberInput step="1" min="0" className="input" value={openingQty} onChange={setOpeningQty} />
+                </div>
+                <div>
+                  <label className="label">Unit cost</label>
+                  <NumberInput step="0.01" min="0" className="input" value={openingCost} onChange={setOpeningCost} />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 p-6 border-t">
+              <button onClick={() => setShowTrackingConfirm(false)} className="btn-secondary">Cancel</button>
+              <button onClick={handleSave} disabled={saving} className="btn-primary">
+                {saving ? 'Saving...' : 'Start Tracking & Save'}
               </button>
             </div>
           </div>

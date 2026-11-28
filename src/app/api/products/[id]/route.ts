@@ -5,7 +5,7 @@ import {
   canApproveAdjustmentsWithDb,
   createStockAdjustmentWithDb,
 } from '@/lib/inventory/adjustments';
-import { StockError } from '@/lib/inventory/stock';
+import { receiveOpeningStockWithDb, StockError } from '@/lib/inventory/stock';
 import { requireCompanyAccess, requireSessionUser } from '@/lib/provider/route-guards';
 
 export async function GET(request: NextRequest, context: { params: Promise<{ id: string }> }) {
@@ -131,6 +131,16 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
       ? 0
       : Number(requestedQty) - Number(current.quantity_on_hand || 0);
 
+    // Turning tracking on for an item that was never tracked needs an opening quantity/cost,
+    // the same way a brand-new tracked product gets one - not a plain flag flip, or quantity_on_hand
+    // would be inconsistent with the FIFO lots that back it.
+    const enablingTracking = body.track_inventory === true && !current.track_inventory;
+    const openingQuantity = enablingTracking ? Number(body.opening_quantity || 0) : 0;
+    const openingCost = enablingTracking ? Number(body.opening_cost ?? body.cost_price ?? 0) : 0;
+    if (enablingTracking && openingQuantity < 0) {
+      return NextResponse.json({ error: 'Opening quantity cannot be negative' }, { status: 400 });
+    }
+
     if (updates.length === 0 && !qtyChange) {
       return NextResponse.json({ error: 'No fields to update' }, { status: 400 });
     }
@@ -146,6 +156,14 @@ export async function PATCH(request: NextRequest, context: { params: Promise<{ i
           values
         );
         product = updatedResult.rows[0];
+      }
+
+      if (enablingTracking && openingQuantity > 0) {
+        await receiveOpeningStockWithDb(tx, {
+          companyId: current.company_id, productId: id, quantity: openingQuantity,
+          unitCost: openingCost, userId: user.id,
+        });
+        product = (await tx.query('SELECT * FROM products WHERE id = $1', [id])).rows[0];
       }
 
       let adjustment: { adjustment_number: string; status: string } | null = null;
