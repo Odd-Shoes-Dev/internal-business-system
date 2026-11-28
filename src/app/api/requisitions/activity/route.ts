@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { companyHasModule, getCompanyIdFromRequest, requireCompanyAccess, requireSessionUser } from '@/lib/provider/route-guards';
+import { getInventorySettingsWithDb } from '@/lib/inventory/settings-db';
 
 // GET /api/requisitions/activity - Recent requisition events for the notification bell:
 // created, delivery processed, completed, closed (voided or closed without completing).
@@ -20,8 +21,12 @@ export async function GET(request: NextRequest) {
       return companyAccessError;
     }
 
-    // The notification bell asks for every company; those without the module simply have no activity
+    // The notification bell asks for every company; those without the module, or with
+    // Stock Requisitions switched off, simply have no activity
     if (!(await companyHasModule(companyId, 'inventory'))) {
+      return NextResponse.json({ data: [] });
+    }
+    if (!(await getInventorySettingsWithDb(db, companyId)).requisitions_enabled) {
       return NextResponse.json({ data: [] });
     }
 

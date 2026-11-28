@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { requireModuleAccess, requireSessionUser } from '@/lib/provider/route-guards';
+import { requireRequisitionsAccess, requireSessionUser } from '@/lib/provider/route-guards';
 
 // GET /api/requisitions/[id]/deliveries - List delivery forms for a requisition
 export async function GET(
@@ -20,7 +20,7 @@ export async function GET(
       return NextResponse.json({ error: 'Requisition not found' }, { status: 404 });
     }
 
-    const companyAccessError = await requireModuleAccess(user.id, requisition.company_id, 'inventory');
+    const companyAccessError = await requireRequisitionsAccess(user.id, requisition.company_id);
     if (companyAccessError) {
       return companyAccessError;
     }
@@ -77,7 +77,7 @@ export async function POST(
       return NextResponse.json({ error: 'Requisition not found' }, { status: 404 });
     }
 
-    const companyAccessError = await requireModuleAccess(user.id, requisition.company_id, 'inventory');
+    const companyAccessError = await requireRequisitionsAccess(user.id, requisition.company_id);
     if (companyAccessError) {
       return companyAccessError;
     }

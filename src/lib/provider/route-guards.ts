@@ -190,3 +190,25 @@ export async function requireModuleAccess(userId: string, companyId: string, mod
   }
   return null;
 }
+
+// Stock Requisitions is a free sub-feature of the Inventory module that a company can switch
+// off on its own (so it doesn't clutter the menu for companies that only need stock tracking),
+// separate from whether the module itself is on. See settings.inventory.requisitions_enabled.
+export async function requireRequisitionsAccess(userId: string, companyId: string) {
+  const moduleError = await requireModuleAccess(userId, companyId, 'inventory');
+  if (moduleError) return moduleError;
+
+  const { getInventorySettingsWithDb } = await import('@/lib/inventory/settings-db');
+  const db = getDbProvider();
+  const settings = await getInventorySettingsWithDb(db, companyId);
+  if (!settings.requisitions_enabled) {
+    return NextResponse.json(
+      {
+        error: 'Stock Requisitions is turned off for your company. Enable it in Settings > Inventory.',
+        code: 'FEATURE_DISABLED',
+      },
+      { status: 403 }
+    );
+  }
+  return null;
+}

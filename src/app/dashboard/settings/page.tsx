@@ -27,14 +27,16 @@ import {
   PhoneIcon,
   EnvelopeIcon,
   ShoppingCartIcon,
+  CubeIcon,
 } from '@heroicons/react/24/outline';
 import Link from 'next/link';
 import { ShimmerSkeleton, FormFieldSkeleton } from '@/components/ui/skeleton';
 import type { CompanySettings } from '@/types/database';
 import PosSettingsTab from './pos-settings-tab';
+import InventorySettingsTab from './inventory-settings-tab';
 import { PageHeader } from '@/components/page-header';
 
-type SettingsTab = 'company' | 'financial' | 'invoicing' | 'pos' | 'notifications' | 'users' | 'security' | 'branding';
+type SettingsTab = 'company' | 'financial' | 'invoicing' | 'pos' | 'inventory' | 'notifications' | 'users' | 'security' | 'branding';
 
 interface TeamMember {
   id: string;
@@ -116,7 +118,7 @@ interface NewContactRow {
 }
 
 export default function SettingsPage() {
-  const { company, refreshCompany } = useCompany();
+  const { company, companyModules, refreshCompany } = useCompany();
   const [activeTab, setActiveTab] = useState<SettingsTab>('company');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -534,16 +536,19 @@ export default function SettingsPage() {
     }
   };
 
-  const tabs = [
+  const allTabs = [
     { id: 'company' as const, label: 'Company', icon: BuildingOfficeIcon },
     { id: 'financial' as const, label: 'Financial', icon: CurrencyDollarIcon },
     { id: 'invoicing' as const, label: 'Invoicing', icon: DocumentTextIcon },
-    { id: 'pos' as const, label: 'Point of Sale', icon: ShoppingCartIcon },
+    { id: 'pos' as const, label: 'Point of Sale', icon: ShoppingCartIcon, module: 'pos' },
+    { id: 'inventory' as const, label: 'Inventory', icon: CubeIcon, module: 'inventory' },
     { id: 'branding' as const, label: 'Branding', icon: PaintBrushIcon },
     { id: 'notifications' as const, label: 'Notifications', icon: BellIcon },
     { id: 'users' as const, label: 'Users', icon: UserGroupIcon },
     { id: 'security' as const, label: 'Security', icon: ShieldCheckIcon },
   ];
+  // Module-specific tabs (POS, Inventory) only show for companies that actually have that module
+  const tabs = allTabs.filter((tab) => !tab.module || companyModules.includes(tab.module));
 
   if (loading) {
     return (
@@ -1063,6 +1068,10 @@ export default function SettingsPage() {
           {/* Financial Settings */}
           {activeTab === 'pos' && company?.id && (
             <PosSettingsTab companyId={company.id} currency={company.currency || 'UGX'} />
+          )}
+
+          {activeTab === 'inventory' && company?.id && (
+            <InventorySettingsTab companyId={company.id} />
           )}
 
           {activeTab === 'financial' && (
