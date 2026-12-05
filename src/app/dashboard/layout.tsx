@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { CompanyProvider, useCompany } from '@/contexts/company-context';
 import { PageHeaderProvider, usePageHeaderState } from '@/components/page-header';
 import { buildBreadcrumbs } from '@/lib/breadcrumbs';
+import { BreadcrumbTrail } from '@/components/breadcrumb-trail';
 import TrialWarningBanner from '@/components/trial-warning-banner';
 import {
   HomeIcon,
@@ -17,6 +18,7 @@ import {
   ChartBarIcon,
   CogIcon,
   UserGroupIcon,
+  ArrowLeftIcon,
   TruckIcon,
   BookOpenIcon,
   BanknotesIcon,
@@ -24,7 +26,6 @@ import {
   ArrowRightOnRectangleIcon,
   BellIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   Bars3Icon,
   XMarkIcon,
   ReceiptPercentIcon,
@@ -229,6 +230,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     navigationGroups.flatMap((group) => group.items.map((item) => ({ group: group.name, name: item.name, href: item.href }))),
     pageTitle
   );
+  // The crumb just above the current page - where "Back to ..." on the page body points to
+  const parentCrumb = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navRole = companyRole ?? user?.role ?? '';
   const visibleNavGroups = navigationGroups
@@ -659,23 +662,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             >
               <Bars3Icon className="w-6 h-6" />
             </button>
-            <nav aria-label="Breadcrumb" className="min-w-0 flex items-center gap-1.5 text-sm">
-              {breadcrumbs.map((crumb, i) => {
-                const last = i === breadcrumbs.length - 1;
-                return (
-                  <span key={i} className={`items-center gap-1.5 min-w-0 ${last ? 'flex' : 'hidden md:flex'}`}>
-                    {i > 0 && <ChevronRightIcon className="w-3.5 h-3.5 text-blueox-primary/40 flex-shrink-0" />}
-                    {last ? (
-                      <h1 className="font-semibold text-blueox-primary-dark truncate text-base" title={crumb.label}>{crumb.label}</h1>
-                    ) : crumb.href ? (
-                      <Link href={crumb.href} className="text-blueox-primary/70 hover:text-blueox-primary whitespace-nowrap">{crumb.label}</Link>
-                    ) : (
-                      <span className="text-blueox-primary/50 whitespace-nowrap">{crumb.label}</span>
-                    )}
-                  </span>
-                );
-              })}
-            </nav>
+            <BreadcrumbTrail crumbs={breadcrumbs} />
           </div>
 
           <div className="flex items-center gap-2 flex-shrink-0">
@@ -903,10 +890,21 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         {/* Page content */}
         <main className="pt-[4.25rem] px-4 pb-4 lg:px-6 lg:pb-6">
           {/* Trial Warning Banner */}
-          <TrialWarningBanner 
+          <TrialWarningBanner
             subscriptionStatus={subscriptionStatus}
             trialEndDate={trialEndDate}
           />
+          {/* A plain, always-visible way back to the page above this one - a second route
+              alongside the breadcrumb link to the same place, for anyone who hasn't yet
+              learned to use the breadcrumb for that. Derived from the same breadcrumb trail,
+              so every page gets it with no per-page change; hidden where the parent crumb
+              is just a group label with nothing to link to (e.g. top-level list pages). */}
+          {parentCrumb?.href && (
+            <Link href={parentCrumb.href} className="inline-flex items-center gap-1.5 text-sm text-blueox-primary/70 hover:text-blueox-primary mb-3">
+              <ArrowLeftIcon className="w-4 h-4" />
+              Back to {parentCrumb.label}
+            </Link>
+          )}
           {!isLoading && user && !userHasAccess(pathname, companyRole ?? user.role) ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
               <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-6">
