@@ -1032,17 +1032,17 @@ export default function InvoiceDetailPage() {
           {/* Line Items */}
           <div className="bg-white/80 backdrop-blur-xl border border-blueox-primary/20 rounded-3xl shadow-xl p-6">
             <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-4">Line Items</h2>
-            <div className="overflow-x-auto -mx-4 sm:mx-0">
-                <table className="w-full min-w-full">
+            <div className="overflow-x-auto md:overflow-visible -mx-4 sm:mx-0">
+                <table className="w-full min-w-[640px] md:min-w-0">
                   <thead>
                     <tr className="border-b">
                       <th className="text-left py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">#</th>
                       <th className="text-left py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Description</th>
                       <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Qty</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden md:table-cell">Unit Price</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden md:table-cell">Subtotal</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden lg:table-cell">Tax %</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden lg:table-cell">Tax Amt</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Unit Price</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Subtotal</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Tax %</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Tax Amt</th>
                       <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Line Total</th>
                     </tr>
                   </thead>
@@ -1056,16 +1056,16 @@ export default function InvoiceDetailPage() {
                         <tr key={item.id} className="border-b">
                           <td className="py-2 sm:py-3 px-2 text-xs sm:text-sm text-gray-500">{item.line_number}</td>
                           <td className="py-2 sm:py-3 px-2 text-xs sm:text-sm">{item.description}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm">{item.quantity}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden md:table-cell">{formatCurrency(Number(item.unit_price))}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden md:table-cell">{formatCurrency(subtotal)}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden lg:table-cell text-gray-500">
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{item.quantity}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{formatCurrency(Number(item.unit_price))}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{formatCurrency(subtotal)}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap text-gray-500">
                             {taxRate > 0 ? `${(taxRate * 100).toFixed(0)}%` : '—'}
                           </td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden lg:table-cell text-gray-500">
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap text-gray-500">
                             {taxAmount > 0 ? formatCurrency(taxAmount) : '—'}
                           </td>
-                          <td className="py-2 sm:py-3 px-2 text-right font-medium text-xs sm:text-sm">{formatCurrency(lineTotal)}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right font-medium text-xs sm:text-sm whitespace-nowrap">{formatCurrency(lineTotal)}</td>
                         </tr>
                       );
                     })}
