@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import toast from 'react-hot-toast';
+import { ExclamationTriangleIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { SUBSCRIPTION_EXPIRED_MESSAGE, TRIAL_EXPIRED_MESSAGE } from '@/lib/subscription-access';
 
 const TOAST_ID = 'trial-expired';
@@ -26,21 +27,35 @@ export function TrialExpiredHandler() {
             toast.custom(
               (t) => (
                 <div
-                  className={`${t.visible ? 'animate-enter' : 'animate-leave'} flex max-w-sm items-start gap-3 rounded-lg bg-red-600 px-4 py-3 text-sm text-white shadow-lg`}
+                  className={`${t.visible ? 'animate-enter' : 'animate-leave'} flex max-w-sm items-start gap-3 rounded-2xl bg-gradient-to-br from-white via-slate-50 to-red-50 border border-red-100 px-4 py-3.5 shadow-xl`}
                 >
+                  <ExclamationTriangleIcon className="h-5 w-5 text-red-500 flex-shrink-0 mt-0.5" />
                   <div className="flex-1">
-                    <p>{data.error || (data.code === 'SUBSCRIPTION_EXPIRED' ? SUBSCRIPTION_EXPIRED_MESSAGE : TRIAL_EXPIRED_MESSAGE)}</p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        toast.dismiss(TOAST_ID);
-                        router.push('/dashboard/billing/upgrade');
-                      }}
-                      className="mt-2 rounded bg-white px-3 py-1 text-xs font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      Upgrade now
-                    </button>
+                    <p className="text-sm text-red-800">
+                      {data.error || (data.code === 'SUBSCRIPTION_EXPIRED' ? SUBSCRIPTION_EXPIRED_MESSAGE : TRIAL_EXPIRED_MESSAGE)}
+                    </p>
+                    <div className="mt-2.5 flex items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          toast.dismiss(TOAST_ID);
+                          router.push('/dashboard/billing/upgrade');
+                        }}
+                        className="inline-flex items-center gap-1 bg-gradient-to-r from-blueox-primary to-blueox-primary-dark hover:from-blueox-primary-hover hover:to-blueox-primary text-black px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-300 shadow"
+                      >
+                        Upgrade now
+                        <span>→</span>
+                      </button>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => toast.dismiss(TOAST_ID)}
+                    className="flex-shrink-0 text-red-800 hover:opacity-70 transition-opacity"
+                    aria-label="Dismiss"
+                  >
+                    <XMarkIcon className="h-4 w-4" />
+                  </button>
                 </div>
               ),
               { id: TOAST_ID, duration: 8000 }
