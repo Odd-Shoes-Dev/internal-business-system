@@ -224,7 +224,17 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [company?.id, hasInventoryModule]);
   // App header: breadcrumbs from the URL and menu; title and buttons from the page's <PageHeader>
-  const { actionsSlot, setActionsSlot, title: pageTitle, setTitle: setPageTitle } = usePageHeaderState();
+  const { actionsSlot, setActionsSlot, title: pageTitle, setTitle: setPageTitle, hasActions, setHasActions } = usePageHeaderState();
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(56);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeaderHeight(el.offsetHeight));
+    ro.observe(el);
+    setHeaderHeight(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [hasActions]);
   const breadcrumbs = buildBreadcrumbs(
     pathname,
     navigationGroups.flatMap((group) => group.items.map((item) => ({ group: group.name, name: item.name, href: item.href }))),
@@ -654,8 +664,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="lg:ml-64">
         {/* Top bar */}
-        <header className={`fixed top-0 left-0 lg:left-64 right-0 z-30 h-14 bg-white/80 backdrop-blur-xl border-b border-blueox-primary/20 flex items-center justify-between gap-3 px-4 shadow-sm transition-transform duration-300 ease-in-out ${showHeader ? 'translate-y-0' : '-translate-y-full'}`}>
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <header
+          ref={headerRef}
+          className={`fixed top-0 left-0 lg:left-64 right-0 z-30 bg-white/80 backdrop-blur-xl border-b border-blueox-primary/20 shadow-sm transition-transform duration-300 ease-in-out flex flex-wrap lg:flex-nowrap items-center gap-x-3 px-4 ${showHeader ? 'translate-y-0' : '-translate-y-full'}`}
+        >
+          <div className="h-14 flex items-center gap-2 min-w-0 flex-1 order-1">
             <button
               className="lg:hidden p-2 rounded-xl hover:bg-blueox-primary/10 transition-colors"
               onClick={() => setSidebarOpen(true)}
@@ -665,9 +678,15 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
             <BreadcrumbTrail crumbs={breadcrumbs} />
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {/* Page actions (from <PageHeader actions>) */}
-            <div ref={setActionsSlot} className="flex items-center gap-2" />
+          {/* Page actions (from <PageHeader actions>): inline with the top row on desktop,
+              but given their own full-width row below it on narrow screens so they don't
+              crowd the hamburger button and breadcrumb trail */}
+          <div
+            ref={setActionsSlot}
+            className={`flex items-center gap-2 order-3 lg:order-2 basis-full lg:basis-auto overflow-x-auto ${hasActions ? 'pb-2 lg:pb-0 lg:h-14' : ''}`}
+          />
+
+          <div className="h-14 flex items-center gap-2 flex-shrink-0 order-2 lg:order-3">
             {/* Company Switcher */}
             <div className="relative hidden lg:block">
               <button
@@ -888,7 +907,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* Page content */}
-        <main className="pt-[4.25rem] px-4 pb-4 lg:px-6 lg:pb-6">
+        <main style={{ paddingTop: headerHeight + 12 }} className="px-4 pb-4 lg:px-6 lg:pb-6">
           {/* Trial Warning Banner */}
           <TrialWarningBanner
             subscriptionStatus={subscriptionStatus}
@@ -919,7 +938,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           ) : (
-            <PageHeaderProvider actionsSlot={actionsSlot} setTitle={setPageTitle}>
+            <PageHeaderProvider actionsSlot={actionsSlot} setTitle={setPageTitle} setHasActions={setHasActions}>
               {children}
             </PageHeaderProvider>
           )}

@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 interface PageHeaderContextValue {
   actionsSlot: HTMLElement | null;
   setTitle: (title: string | null) => void;
+  setHasActions: (hasActions: boolean) => void;
 }
 
 const PageHeaderContext = createContext<PageHeaderContextValue | null>(null);
@@ -21,19 +22,26 @@ const PageHeaderContext = createContext<PageHeaderContextValue | null>(null);
 export function PageHeaderProvider({
   actionsSlot,
   setTitle,
+  setHasActions,
   children,
 }: PageHeaderContextValue & { children: ReactNode }) {
-  return <PageHeaderContext.Provider value={{ actionsSlot, setTitle }}>{children}</PageHeaderContext.Provider>;
+  return <PageHeaderContext.Provider value={{ actionsSlot, setTitle, setHasActions }}>{children}</PageHeaderContext.Provider>;
 }
 
 export function PageHeader({ title, actions }: { title?: string | null; actions?: ReactNode }) {
   const ctx = useContext(PageHeaderContext);
   const setTitle = ctx?.setTitle;
+  const setHasActions = ctx?.setHasActions;
 
   useEffect(() => {
     setTitle?.(title ?? null);
     return () => setTitle?.(null);
   }, [title, setTitle]);
+
+  useEffect(() => {
+    setHasActions?.(!!actions);
+    return () => setHasActions?.(false);
+  }, [actions, setHasActions]);
 
   // Outside the dashboard layout (no app header): fall back to a compact inline header
   if (!ctx) {
@@ -52,5 +60,6 @@ export function PageHeader({ title, actions }: { title?: string | null; actions?
 export function usePageHeaderState() {
   const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
   const [title, setTitle] = useState<string | null>(null);
-  return { actionsSlot, setActionsSlot, title, setTitle };
+  const [hasActions, setHasActions] = useState(false);
+  return { actionsSlot, setActionsSlot, title, setTitle, hasActions, setHasActions };
 }
