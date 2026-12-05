@@ -503,7 +503,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-cyan-50">
         {/* Sidebar skeleton — same structure as real sidebar */}
-        <aside className="fixed top-0 left-0 z-50 h-full w-64 bg-white/90 backdrop-blur-xl border-r border-blueox-primary/20 shadow-2xl">
+        <aside className="fixed top-0 left-0 z-50 h-full w-64 bg-white/90 backdrop-blur-xl border-r border-blueox-primary/20 shadow-2xl -translate-x-full lg:translate-x-0">
           <div className="h-16 flex items-center px-4 border-b border-blueox-primary/20 gap-3">
             <div className="w-9 h-9 rounded-xl bg-blueox-primary/10 animate-pulse" />
             <div className="h-4 w-32 rounded bg-blueox-primary/10 animate-pulse" />
