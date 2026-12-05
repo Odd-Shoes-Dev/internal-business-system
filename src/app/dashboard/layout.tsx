@@ -272,6 +272,24 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const [visibleNotificationCount, setVisibleNotificationCount] = useState(NOTIFICATION_PAGE_SIZE);
   const [showHeader, setShowHeader] = useState(true);
   const lastScrollYRef = useRef(0);
+  // Close header dropdowns on an outside tap/click. A full-screen "fixed inset-0" overlay
+  // doesn't work here: the header has a `transform` (for auto-hide-on-scroll), which makes it
+  // the containing block for any `fixed` descendant, so such an overlay only covers the header
+  // itself rather than the whole screen - taps elsewhere on the page wouldn't reach it.
+  const companySwitcherRef = useRef<HTMLDivElement>(null);
+  const notificationsMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!companySwitcherOpen && !notificationsOpen && !userMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (companySwitcherOpen && !companySwitcherRef.current?.contains(target)) setCompanySwitcherOpen(false);
+      if (notificationsOpen && !notificationsMenuRef.current?.contains(target)) setNotificationsOpen(false);
+      if (userMenuOpen && !userMenuRef.current?.contains(target)) setUserMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [companySwitcherOpen, notificationsOpen, userMenuOpen]);
 
   useEffect(() => {
     // Scroll detection for mobile header hide/show
@@ -688,7 +706,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
           <div className="h-14 flex items-center gap-2 flex-shrink-0 order-2 lg:order-3">
             {/* Company Switcher */}
-            <div className="relative hidden lg:block">
+            <div ref={companySwitcherRef} className="relative hidden lg:block">
               <button
                 onClick={() => setCompanySwitcherOpen(!companySwitcherOpen)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-blueox-primary/10 transition-colors"
@@ -702,9 +720,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {companySwitcherOpen && companies.length > 1 && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setCompanySwitcherOpen(false)} />
-                  <div className="absolute left-0 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl z-50 overflow-hidden">
+                <div className="absolute left-0 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl z-50 overflow-hidden">
                     <div className="p-3 border-b border-blueox-primary/10">
                       <p className="text-xs font-semibold text-blueox-primary/60 uppercase tracking-wider">Switch Company</p>
                     </div>
@@ -730,14 +746,13 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                         </button>
                       ))}
                     </div>
-                  </div>
-                </>
+                </div>
               )}
             </div>
 
             {/* Notifications */}
-            <div className="relative">
-              <button 
+            <div ref={notificationsMenuRef} className="relative">
+              <button
                 className="p-2 rounded-xl hover:bg-blueox-primary/10 relative transition-colors"
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
               >
@@ -750,11 +765,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {notificationsOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setNotificationsOpen(false)}
-                  />
                   <div className="bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl animate-fade-in absolute -right-20 sm:right-0 mt-2 w-60 sm:w-80 max-w-[calc(100vw-1rem)] z-50">
                     <div className="p-3 border-b border-blueox-primary/20">
                       <div className="flex items-center justify-between gap-2">
@@ -836,12 +846,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       </div>
                     )}
                   </div>
-                </>
               )}
             </div>
 
             {/* User menu */}
-            <div className="relative">
+            <div ref={userMenuRef} className="relative">
               <button
                 className="flex items-center gap-2 p-2 rounded-xl hover:bg-blueox-primary/10 transition-colors"
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
@@ -861,11 +870,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {userMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setUserMenuOpen(false)}
-                  />
                   <div className="bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl animate-fade-in absolute right-0 mt-2 w-56 z-50">
                     <div className="p-3 border-b border-blueox-primary/20">
                       <p className="text-sm font-medium text-blueox-primary-dark">
@@ -900,7 +904,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       </button>
                     </div>
                   </div>
-                </>
               )}
             </div>
           </div>
