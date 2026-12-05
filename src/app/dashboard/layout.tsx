@@ -7,6 +7,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { CompanyProvider, useCompany } from '@/contexts/company-context';
 import { PageHeaderProvider, usePageHeaderState } from '@/components/page-header';
 import { buildBreadcrumbs } from '@/lib/breadcrumbs';
+import { BreadcrumbTrail } from '@/components/breadcrumb-trail';
 import TrialWarningBanner from '@/components/trial-warning-banner';
 import {
   HomeIcon,
@@ -17,6 +18,7 @@ import {
   ChartBarIcon,
   CogIcon,
   UserGroupIcon,
+  ArrowLeftIcon,
   TruckIcon,
   BookOpenIcon,
   BanknotesIcon,
@@ -24,7 +26,6 @@ import {
   ArrowRightOnRectangleIcon,
   BellIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   Bars3Icon,
   XMarkIcon,
   ReceiptPercentIcon,
@@ -223,12 +224,24 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   }, [company?.id, hasInventoryModule]);
   // App header: breadcrumbs from the URL and menu; title and buttons from the page's <PageHeader>
-  const { actionsSlot, setActionsSlot, title: pageTitle, setTitle: setPageTitle } = usePageHeaderState();
+  const { actionsSlot, setActionsSlot, title: pageTitle, setTitle: setPageTitle, hasActions, setHasActions } = usePageHeaderState();
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(56);
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setHeaderHeight(el.offsetHeight));
+    ro.observe(el);
+    setHeaderHeight(el.offsetHeight);
+    return () => ro.disconnect();
+  }, [hasActions]);
   const breadcrumbs = buildBreadcrumbs(
     pathname,
     navigationGroups.flatMap((group) => group.items.map((item) => ({ group: group.name, name: item.name, href: item.href }))),
     pageTitle
   );
+  // The crumb just above the current page - where "Back to ..." on the page body points to
+  const parentCrumb = breadcrumbs.length > 1 ? breadcrumbs[breadcrumbs.length - 2] : null;
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const navRole = companyRole ?? user?.role ?? '';
   const visibleNavGroups = navigationGroups
@@ -259,6 +272,24 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
   const [visibleNotificationCount, setVisibleNotificationCount] = useState(NOTIFICATION_PAGE_SIZE);
   const [showHeader, setShowHeader] = useState(true);
   const lastScrollYRef = useRef(0);
+  // Close header dropdowns on an outside tap/click. A full-screen "fixed inset-0" overlay
+  // doesn't work here: the header has a `transform` (for auto-hide-on-scroll), which makes it
+  // the containing block for any `fixed` descendant, so such an overlay only covers the header
+  // itself rather than the whole screen - taps elsewhere on the page wouldn't reach it.
+  const companySwitcherRef = useRef<HTMLDivElement>(null);
+  const notificationsMenuRef = useRef<HTMLDivElement>(null);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!companySwitcherOpen && !notificationsOpen && !userMenuOpen) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      const target = e.target as Node;
+      if (companySwitcherOpen && !companySwitcherRef.current?.contains(target)) setCompanySwitcherOpen(false);
+      if (notificationsOpen && !notificationsMenuRef.current?.contains(target)) setNotificationsOpen(false);
+      if (userMenuOpen && !userMenuRef.current?.contains(target)) setUserMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [companySwitcherOpen, notificationsOpen, userMenuOpen]);
 
   useEffect(() => {
     // Scroll detection for mobile header hide/show
@@ -490,7 +521,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-cyan-50">
         {/* Sidebar skeleton — same structure as real sidebar */}
-        <aside className="fixed top-0 left-0 z-50 h-full w-64 bg-white/90 backdrop-blur-xl border-r border-blueox-primary/20 shadow-2xl">
+        <aside className="fixed top-0 left-0 z-50 h-full w-64 bg-white/90 backdrop-blur-xl border-r border-blueox-primary/20 shadow-2xl -translate-x-full lg:translate-x-0">
           <div className="h-16 flex items-center px-4 border-b border-blueox-primary/20 gap-3">
             <div className="w-9 h-9 rounded-xl bg-blueox-primary/10 animate-pulse" />
             <div className="h-4 w-32 rounded bg-blueox-primary/10 animate-pulse" />
@@ -651,38 +682,31 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="lg:ml-64">
         {/* Top bar */}
-        <header className={`fixed top-0 left-0 lg:left-64 right-0 z-30 h-14 bg-white/80 backdrop-blur-xl border-b border-blueox-primary/20 flex items-center justify-between gap-3 px-4 shadow-sm transition-transform duration-300 ease-in-out ${showHeader ? 'translate-y-0' : '-translate-y-full'}`}>
-          <div className="flex items-center gap-2 min-w-0 flex-1">
+        <header
+          ref={headerRef}
+          className={`fixed top-0 left-0 lg:left-64 right-0 z-30 bg-white/80 backdrop-blur-xl border-b border-blueox-primary/20 shadow-sm transition-transform duration-300 ease-in-out flex flex-wrap lg:flex-nowrap items-center gap-x-3 px-4 ${showHeader ? 'translate-y-0' : '-translate-y-full'}`}
+        >
+          <div className="h-14 flex items-center gap-2 min-w-0 flex-1 order-1">
             <button
               className="lg:hidden p-2 rounded-xl hover:bg-blueox-primary/10 transition-colors"
               onClick={() => setSidebarOpen(true)}
             >
               <Bars3Icon className="w-6 h-6" />
             </button>
-            <nav aria-label="Breadcrumb" className="min-w-0 flex items-center gap-1.5 text-sm">
-              {breadcrumbs.map((crumb, i) => {
-                const last = i === breadcrumbs.length - 1;
-                return (
-                  <span key={i} className={`items-center gap-1.5 min-w-0 ${last ? 'flex' : 'hidden md:flex'}`}>
-                    {i > 0 && <ChevronRightIcon className="w-3.5 h-3.5 text-blueox-primary/40 flex-shrink-0" />}
-                    {last ? (
-                      <h1 className="font-semibold text-blueox-primary-dark truncate text-base" title={crumb.label}>{crumb.label}</h1>
-                    ) : crumb.href ? (
-                      <Link href={crumb.href} className="text-blueox-primary/70 hover:text-blueox-primary whitespace-nowrap">{crumb.label}</Link>
-                    ) : (
-                      <span className="text-blueox-primary/50 whitespace-nowrap">{crumb.label}</span>
-                    )}
-                  </span>
-                );
-              })}
-            </nav>
+            <BreadcrumbTrail crumbs={breadcrumbs} />
           </div>
 
-          <div className="flex items-center gap-2 flex-shrink-0">
-            {/* Page actions (from <PageHeader actions>) */}
-            <div ref={setActionsSlot} className="flex items-center gap-2" />
+          {/* Page actions (from <PageHeader actions>): inline with the top row on desktop,
+              but given their own full-width row below it on narrow screens so they don't
+              crowd the hamburger button and breadcrumb trail */}
+          <div
+            ref={setActionsSlot}
+            className={`flex items-center gap-2 order-3 lg:order-2 basis-full lg:basis-auto overflow-x-auto ${hasActions ? 'pb-2 lg:pb-0 lg:h-14' : ''}`}
+          />
+
+          <div className="h-14 flex items-center gap-2 flex-shrink-0 order-2 lg:order-3">
             {/* Company Switcher */}
-            <div className="relative hidden lg:block">
+            <div ref={companySwitcherRef} className="relative hidden lg:block">
               <button
                 onClick={() => setCompanySwitcherOpen(!companySwitcherOpen)}
                 className="flex items-center gap-2 px-3 py-1.5 rounded-xl hover:bg-blueox-primary/10 transition-colors"
@@ -696,9 +720,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                 )}
               </button>
               {companySwitcherOpen && companies.length > 1 && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setCompanySwitcherOpen(false)} />
-                  <div className="absolute left-0 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl z-50 overflow-hidden">
+                <div className="absolute left-0 mt-2 w-64 bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl z-50 overflow-hidden">
                     <div className="p-3 border-b border-blueox-primary/10">
                       <p className="text-xs font-semibold text-blueox-primary/60 uppercase tracking-wider">Switch Company</p>
                     </div>
@@ -724,14 +746,13 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                         </button>
                       ))}
                     </div>
-                  </div>
-                </>
+                </div>
               )}
             </div>
 
             {/* Notifications */}
-            <div className="relative">
-              <button 
+            <div ref={notificationsMenuRef} className="relative">
+              <button
                 className="p-2 rounded-xl hover:bg-blueox-primary/10 relative transition-colors"
                 onClick={() => setNotificationsOpen(!notificationsOpen)}
               >
@@ -744,11 +765,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {notificationsOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setNotificationsOpen(false)}
-                  />
                   <div className="bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl animate-fade-in absolute -right-20 sm:right-0 mt-2 w-60 sm:w-80 max-w-[calc(100vw-1rem)] z-50">
                     <div className="p-3 border-b border-blueox-primary/20">
                       <div className="flex items-center justify-between gap-2">
@@ -830,12 +846,11 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       </div>
                     )}
                   </div>
-                </>
               )}
             </div>
 
             {/* User menu */}
-            <div className="relative">
+            <div ref={userMenuRef} className="relative">
               <button
                 className="flex items-center gap-2 p-2 rounded-xl hover:bg-blueox-primary/10 transition-colors"
                 onClick={() => setUserMenuOpen(!userMenuOpen)}
@@ -855,11 +870,6 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </button>
 
               {userMenuOpen && (
-                <>
-                  <div
-                    className="fixed inset-0 z-40"
-                    onClick={() => setUserMenuOpen(false)}
-                  />
                   <div className="bg-white/95 backdrop-blur-xl border border-blueox-primary/20 rounded-2xl shadow-xl animate-fade-in absolute right-0 mt-2 w-56 z-50">
                     <div className="p-3 border-b border-blueox-primary/20">
                       <p className="text-sm font-medium text-blueox-primary-dark">
@@ -894,19 +904,29 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
                       </button>
                     </div>
                   </div>
-                </>
               )}
             </div>
           </div>
         </header>
 
         {/* Page content */}
-        <main className="pt-[4.25rem] px-4 pb-4 lg:px-6 lg:pb-6">
+        <main style={{ paddingTop: headerHeight + 12 }} className="px-4 pb-4 lg:px-6 lg:pb-6">
           {/* Trial Warning Banner */}
-          <TrialWarningBanner 
+          <TrialWarningBanner
             subscriptionStatus={subscriptionStatus}
             trialEndDate={trialEndDate}
           />
+          {/* A plain, always-visible way back to the page above this one - a second route
+              alongside the breadcrumb link to the same place, for anyone who hasn't yet
+              learned to use the breadcrumb for that. Derived from the same breadcrumb trail,
+              so every page gets it with no per-page change; hidden where the parent crumb
+              is just a group label with nothing to link to (e.g. top-level list pages). */}
+          {parentCrumb?.href && (
+            <Link href={parentCrumb.href} className="inline-flex items-center gap-1.5 text-sm text-blueox-primary/70 hover:text-blueox-primary mb-3">
+              <ArrowLeftIcon className="w-4 h-4" />
+              Back to {parentCrumb.label}
+            </Link>
+          )}
           {!isLoading && user && !userHasAccess(pathname, companyRole ?? user.role) ? (
             <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
               <div className="w-20 h-20 rounded-full bg-red-50 flex items-center justify-center mx-auto mb-6">
@@ -921,7 +941,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
               </Link>
             </div>
           ) : (
-            <PageHeaderProvider actionsSlot={actionsSlot} setTitle={setPageTitle}>
+            <PageHeaderProvider actionsSlot={actionsSlot} setTitle={setPageTitle} setHasActions={setHasActions}>
               {children}
             </PageHeaderProvider>
           )}

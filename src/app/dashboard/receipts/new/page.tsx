@@ -105,6 +105,7 @@ export default function NewReceiptPage() {
   const watchLines = watch('lines');
   const watchCurrency = watch('currency');
   const watchCustomerId = watch('customer_id');
+  const watchAmountPaid = watch('amount_paid');
 
   useEffect(() => {
     if (!company?.id) {
@@ -921,6 +922,21 @@ export default function NewReceiptPage() {
                   <span className="text-lg font-semibold text-green-600">Total Amount Paid:</span>
                   <FitNumber value={formatCurrency(calculateTotal())} className="font-bold text-green-600" />
                 </div>
+                {(() => {
+                  const total = calculateTotal();
+                  const amountPaid = watchAmountPaid && watchAmountPaid > 0 ? Number(watchAmountPaid) : total;
+                  const balanceRemaining = total - amountPaid;
+                  if (balanceRemaining === 0) return null;
+                  return (
+                    <div className="flex justify-between pt-1">
+                      <span className="text-sm font-medium text-gray-600">Balance Remaining:</span>
+                      <span className={`font-semibold ${balanceRemaining > 0 ? 'text-red-600' : 'text-amber-600'}`}>
+                        {formatCurrency(Math.abs(balanceRemaining))}
+                        {balanceRemaining < 0 ? ' overpaid' : ''}
+                      </span>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           </div>

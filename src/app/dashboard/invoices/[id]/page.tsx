@@ -857,92 +857,87 @@ export default function InvoiceDetailPage() {
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-cyan-50">
       <div className="max-w-7xl mx-auto p-4 sm:p-6 space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:gap-4">
-        <PageHeader title={`Invoice ${invoice.invoice_number}`} />
-
-        <div className="flex flex-wrap gap-2">
-          {invoice.customer?.email && (
-            <button
-              onClick={handleSendEmail}
-              className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-green-500/90 hover:bg-green-600/90 text-white backdrop-blur-xl border border-green-400/30 rounded-xl shadow-lg transition-all duration-200 text-xs sm:text-sm font-medium"
-            >
-              <EnvelopeIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">Send Email</span>
-              <span className="sm:hidden">Send</span>
-            </button>
-          )}
-
-          <button 
-            onClick={handlePrint}
-            className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/80 hover:bg-white/90 text-gray-700 backdrop-blur-xl border border-blueox-primary/20 rounded-xl shadow-lg transition-all duration-200 text-xs sm:text-sm font-medium"
-          >
-            <PrinterIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-            <span className="hidden sm:inline">Print / PDF</span>
-          </button>
-          
-          {/* Convert to Invoice button for Quotations and Proformas */}
-          {(invoice.document_type === 'quotation' || invoice.document_type === 'proforma') && 
-           invoice.status !== 'converted' && invoice.status !== 'posted' && (
-            <button 
-              onClick={handleConvertToInvoice}
-              disabled={actionLoading === 'convert'}
-              className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-blue-500/90 hover:bg-blue-600/90 text-white backdrop-blur-xl border border-blue-400/30 rounded-xl shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-medium"
-            >
-              <ArrowPathIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">
-                {actionLoading === 'convert' ? 'Converting...' : 'Convert to Invoice'}
-              </span>
-              <span className="sm:hidden">Convert</span>
-            </button>
-          )}
-          
-          {invoice.status === 'draft' && (
-            <button 
-              onClick={handleMarkAsSent}
-              disabled={actionLoading === 'send'}
-              className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/80 hover:bg-white/90 text-gray-700 backdrop-blur-xl border border-blueox-primary/20 rounded-xl shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-medium"
-            >
-              <CheckCircleIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">Mark as Sent</span>
-            </button>
-          )}
-          
-          {(invoice.status === 'sent' || invoice.status === 'partial') && invoice.document_type === 'invoice' && (
-            <button 
-              onClick={handleMarkAsPaid}
-              disabled={actionLoading === 'paid'}
-              className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-green-500/90 hover:bg-green-600/90 text-white backdrop-blur-xl border border-green-400/30 rounded-xl shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed text-xs sm:text-sm font-medium"
-            >
-              <CheckCircleIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">{actionLoading === 'paid' ? 'Processing...' : 'Mark as Paid'}</span>
-            </button>
-          )}
-          
-          {balanceDue > 0 && ['sent', 'partial', 'overdue'].includes(invoice.status) && invoice.document_type === 'invoice' && (
-            <Link href={`/dashboard/receipts/new?invoice_id=${params.id}`}>
-              <button className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/80 hover:bg-white/90 text-gray-700 backdrop-blur-xl border border-blueox-primary/20 rounded-xl shadow-lg transition-all duration-200 text-xs sm:text-sm font-medium">
-                <CreditCardIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-                <span className="hidden sm:inline">Create Receipt</span>
+      <PageHeader
+        title={`Invoice ${invoice.invoice_number}`}
+        actions={
+          <>
+            {invoice.customer?.email && (
+              <button onClick={handleSendEmail} className="btn-success btn-sm inline-flex items-center gap-1.5">
+                <EnvelopeIcon className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">Send Email</span>
+                <span className="sm:hidden">Send</span>
               </button>
-            </Link>
-          )}
-          
-          <Link href={`/dashboard/invoices/${params.id}/edit`}>
-            <button className="inline-flex items-center gap-2 px-3 sm:px-4 py-2 bg-white/80 hover:bg-white/90 text-gray-700 backdrop-blur-xl border border-blueox-primary/20 rounded-xl shadow-lg transition-all duration-200 text-xs sm:text-sm font-medium">
-              <PencilIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span className="hidden sm:inline">Edit</span>
+            )}
+
+            <button onClick={handlePrint} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+              <PrinterIcon className="w-4 h-4 mr-2" />
+              <span className="hidden sm:inline">Print / PDF</span>
+              <span className="sm:hidden">Print</span>
             </button>
-          </Link>
-          
-          <button 
-            onClick={handleDelete}
-            disabled={actionLoading === 'delete'}
-            className="inline-flex items-center gap-2 px-3 py-2 bg-red-50/80 hover:bg-red-100/80 text-red-600 backdrop-blur-xl border border-red-200/50 rounded-xl shadow-lg transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            <TrashIcon className="w-3 h-3 sm:w-4 sm:h-4" />
-          </button>
-        </div>
-      </div>
+
+            {/* Convert to Invoice button for Quotations and Proformas */}
+            {(invoice.document_type === 'quotation' || invoice.document_type === 'proforma') &&
+             invoice.status !== 'converted' && invoice.status !== 'posted' && (
+              <button
+                onClick={handleConvertToInvoice}
+                disabled={actionLoading === 'convert'}
+                className="btn-primary btn-sm inline-flex items-center gap-1.5"
+              >
+                <ArrowPathIcon className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">
+                  {actionLoading === 'convert' ? 'Converting...' : 'Convert to Invoice'}
+                </span>
+                <span className="sm:hidden">Convert</span>
+              </button>
+            )}
+
+            {invoice.status === 'draft' && (
+              <button
+                onClick={handleMarkAsSent}
+                disabled={actionLoading === 'send'}
+                className="btn-secondary btn-sm inline-flex items-center gap-1.5"
+              >
+                <CheckCircleIcon className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">Mark as Sent</span>
+                <span className="sm:hidden">Sent</span>
+              </button>
+            )}
+
+            {(invoice.status === 'sent' || invoice.status === 'partial') && invoice.document_type === 'invoice' && (
+              <button
+                onClick={handleMarkAsPaid}
+                disabled={actionLoading === 'paid'}
+                className="btn-success btn-sm inline-flex items-center gap-1.5"
+              >
+                <CheckCircleIcon className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">{actionLoading === 'paid' ? 'Processing...' : 'Mark as Paid'}</span>
+                <span className="sm:hidden">Paid</span>
+              </button>
+            )}
+
+            {balanceDue > 0 && ['sent', 'partial', 'overdue'].includes(invoice.status) && invoice.document_type === 'invoice' && (
+              <Link href={`/dashboard/receipts/new?invoice_id=${params.id}`} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+                <CreditCardIcon className="w-4 h-4 mr-2" />
+                <span className="hidden sm:inline">Create Receipt</span>
+                <span className="sm:hidden">Receipt</span>
+              </Link>
+            )}
+
+            <Link href={`/dashboard/invoices/${params.id}/edit`} className="btn-secondary btn-sm inline-flex items-center gap-1.5">
+              <PencilIcon className="w-4 h-4 mr-2" />
+              <span className="hidden sm:inline">Edit</span>
+            </Link>
+
+            <button
+              onClick={handleDelete}
+              disabled={actionLoading === 'delete'}
+              className="btn-danger btn-sm inline-flex items-center gap-1.5"
+            >
+              <TrashIcon className="w-4 h-4" />
+            </button>
+          </>
+        }
+      />
 
       {/* Unapplied Credits Banner */}
       {customerCredits.length > 0 && invoice.status !== 'paid' && (
@@ -1037,17 +1032,17 @@ export default function InvoiceDetailPage() {
           {/* Line Items */}
           <div className="bg-white/80 backdrop-blur-xl border border-blueox-primary/20 rounded-3xl shadow-xl p-6">
             <h2 className="text-base sm:text-lg font-semibold text-gray-900 mb-4">Line Items</h2>
-            <div className="overflow-x-auto -mx-4 sm:mx-0">
-                <table className="w-full min-w-full">
+            <div className="overflow-x-auto md:overflow-visible -mx-4 sm:mx-0">
+                <table className="w-full min-w-[640px] md:min-w-0">
                   <thead>
                     <tr className="border-b">
                       <th className="text-left py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">#</th>
                       <th className="text-left py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Description</th>
                       <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Qty</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden md:table-cell">Unit Price</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden md:table-cell">Subtotal</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden lg:table-cell">Tax %</th>
-                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500 hidden lg:table-cell">Tax Amt</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Unit Price</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Subtotal</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Tax %</th>
+                      <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Tax Amt</th>
                       <th className="text-right py-2 sm:py-3 px-2 text-xs sm:text-sm font-medium text-gray-500">Line Total</th>
                     </tr>
                   </thead>
@@ -1061,16 +1056,16 @@ export default function InvoiceDetailPage() {
                         <tr key={item.id} className="border-b">
                           <td className="py-2 sm:py-3 px-2 text-xs sm:text-sm text-gray-500">{item.line_number}</td>
                           <td className="py-2 sm:py-3 px-2 text-xs sm:text-sm">{item.description}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm">{item.quantity}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden md:table-cell">{formatCurrency(Number(item.unit_price))}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden md:table-cell">{formatCurrency(subtotal)}</td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden lg:table-cell text-gray-500">
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{item.quantity}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{formatCurrency(Number(item.unit_price))}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap">{formatCurrency(subtotal)}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap text-gray-500">
                             {taxRate > 0 ? `${(taxRate * 100).toFixed(0)}%` : '—'}
                           </td>
-                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm hidden lg:table-cell text-gray-500">
+                          <td className="py-2 sm:py-3 px-2 text-right text-xs sm:text-sm whitespace-nowrap text-gray-500">
                             {taxAmount > 0 ? formatCurrency(taxAmount) : '—'}
                           </td>
-                          <td className="py-2 sm:py-3 px-2 text-right font-medium text-xs sm:text-sm">{formatCurrency(lineTotal)}</td>
+                          <td className="py-2 sm:py-3 px-2 text-right font-medium text-xs sm:text-sm whitespace-nowrap">{formatCurrency(lineTotal)}</td>
                         </tr>
                       );
                     })}

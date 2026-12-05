@@ -99,7 +99,11 @@ export async function POST(request: NextRequest) {
         [company_id, plan_tier, billing_period, periodStart.toISOString(), periodEnd.toISOString()]
       );
 
-      const invoiceNumber = `MANUAL-${new Date().toISOString().replace(/[-:TZ.]/g, '').slice(0, 14)}`;
+      // Not a bracketed character class with a dash before a colon: Tailwind's content scanner
+      // reads that shape as an arbitrary-value class name and emits broken CSS for it (see
+      // globals.css build failures). Strip everything but digits instead - same result on an
+      // ISO timestamp.
+      const invoiceNumber = `MANUAL-${new Date().toISOString().replace(/\D/g, '').slice(0, 14)}`;
       await tx.query(
         `INSERT INTO billing_history (
            company_id, invoice_number, amount, currency, status,
