@@ -30,6 +30,7 @@
     "@headlessui/react": "^2.2.0",
     "@heroicons/react": "^2.2.0",
     "@react-email/components": "^1.0.6",
+    "@sentry/nextjs": "^11.27.0",
     "@stripe/react-stripe-js": "^2.8.0",
     "@stripe/stripe-js": "^4.8.0",
     "@supabase/ssr": "^0.5.2",
