@@ -1,3 +1,5 @@
+const { withSentryConfig } = require('@sentry/nextjs/config');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -61,4 +63,16 @@ const nextConfig = {
   },
 }
 
-module.exports = nextConfig
+module.exports = withSentryConfig(nextConfig, {
+  org: 'blue-ox',
+  project: 'internal-business-system',
+
+  // Only print logs for uploading source maps in CI
+  silent: !process.env.CI,
+
+  // Pass the auth token for source map uploads (set in CI/CD; keep it out of version control)
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+
+  // Upload a larger set of source maps for prettier stack traces
+  widenClientFileUpload: true,
+})
