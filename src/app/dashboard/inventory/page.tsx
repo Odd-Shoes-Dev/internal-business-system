@@ -558,7 +558,7 @@ export default function InventoryPage() {
                     <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Unit Cost</th>
                     <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Total Value</th>
                     <th className="text-left py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Status</th>
-                    <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Actions</th>
+                    <th className="w-14 text-right py-5 pl-2 pr-4 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -602,7 +602,7 @@ export default function InventoryPage() {
                           {status.label}
                         </span>
                       </td>
-                      <td className="py-4 px-6">
+                      <td className="py-4 pl-2 pr-4">
                         <div className="relative flex justify-end" ref={openMenuId === item.id ? menuRef : undefined}>
                           <button
                             onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)}
