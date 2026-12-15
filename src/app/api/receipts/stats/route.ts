@@ -26,23 +26,19 @@ export async function GET(request: NextRequest) {
     const customerId = searchParams.get('customer_id');
 
     const params: any[] = [companyId];
-    let whereSql = 'WHERE company_id = $1 AND status <> \'void\'';
+    let whereSql = 'WHERE company_id = $1';
 
     if (customerId) {
       params.push(customerId);
       whereSql += ` AND customer_id = $${params.length}`;
     }
 
-    const receipts = await db.query<{
-      total: number | string;
-      amount_paid: number | string;
-      currency: string;
-      invoice_date: string;
-      status: string;
-      document_type: string;
-    }>(
-      `SELECT total, amount_paid, currency, invoice_date, status, document_type
-       FROM invoices
+    // Every real payment - however it was recorded (Record Payment, standalone receipt, or
+    // POS) - lands in payments_received, so that's the source of truth for "all receipts",
+    // not just the invoices rows that happen to be standalone receipt documents.
+    const payments = await db.query<{ amount: number | string; payment_date: string }>(
+      `SELECT amount, payment_date
+       FROM payments_received
        ${whereSql}`,
       params
     );
@@ -53,21 +49,18 @@ export async function GET(request: NextRequest) {
     const now = new Date();
     const firstDayOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
-    for (const receipt of receipts.rows || []) {
-      if (receipt.document_type !== 'receipt') continue;
+    for (const payment of payments.rows || []) {
+      totalAmount += Number(payment.amount) || 0;
 
-      const amount = Number(receipt.amount_paid) || Number(receipt.total) || 0;
-      totalAmount += amount;
-
-      const receiptDate = new Date(receipt.invoice_date);
-      if (receiptDate >= firstDayOfMonth) {
+      const paymentDate = new Date(payment.payment_date);
+      if (paymentDate >= firstDayOfMonth) {
         thisMonthCount++;
       }
     }
 
     return NextResponse.json({
       totalAmount,
-      totalCount: receipts.rows?.filter((r) => r.document_type === 'receipt').length || 0,
+      totalCount: payments.rows?.length || 0,
       thisMonthCount,
     });
   } catch (error) {

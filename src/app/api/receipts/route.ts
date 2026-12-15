@@ -79,7 +79,9 @@ export async function GET(request: NextRequest) {
                 pa.amount_applied,
                 i.id AS invoice_ref_id,
                 i.invoice_number,
-                i.total AS invoice_total
+                i.invoice_date,
+                i.total AS invoice_total,
+                i.document_type AS invoice_document_type
          FROM payment_applications pa
          LEFT JOIN invoices i ON i.id = pa.invoice_id
          WHERE pa.payment_id = ANY($1::uuid[])
@@ -96,7 +98,9 @@ export async function GET(request: NextRequest) {
             ? {
                 id: app.invoice_ref_id,
                 invoice_number: app.invoice_number,
+                invoice_date: app.invoice_date,
                 total: app.invoice_total,
+                document_type: app.invoice_document_type,
               }
             : null,
         });

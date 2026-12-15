@@ -21,6 +21,7 @@ import {
 } from '@heroicons/react/24/outline';
 import { buildRatesMap, convertCurrency as convertFx } from '@/lib/exchange-rates';
 import { PageHeader } from '@/components/page-header';
+import { PaymentReceiptModal } from '@/components/payment-receipt-modal';
 
 interface Invoice {
   id: string;
@@ -89,6 +90,7 @@ export default function InvoiceDetailPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [customerCredits, setCustomerCredits] = useState<{ id: string; payment_number: string; available_credit: number; currency: string }[]>([]);
   const [applyingCredit, setApplyingCredit] = useState<string | null>(null);
+  const [receiptPaymentId, setReceiptPaymentId] = useState<string | null>(null);
   const [ratesMap, setRatesMap] = useState<Record<string, number>>({});
   const [docContacts, setDocContacts] = useState<{ type: 'email' | 'phone'; label: string; value: string }[]>([]);
 
@@ -1334,9 +1336,17 @@ export default function InvoiceDetailPage() {
                         <p className="text-sm text-gray-500">{formatDate(payment.payment_date)}</p>
                         <p className="text-xs text-gray-400 capitalize">{payment.payment_method.replace('_', ' ')}</p>
                       </div>
-                      {payment.reference_number && (
-                        <span className="text-xs text-gray-500">#{payment.reference_number}</span>
-                      )}
+                      <div className="flex flex-col items-end gap-2">
+                        {payment.reference_number && (
+                          <span className="text-xs text-gray-500">#{payment.reference_number}</span>
+                        )}
+                        <button
+                          onClick={() => setReceiptPaymentId(payment.id)}
+                          className="text-xs font-medium text-blueox-primary hover:underline"
+                        >
+                          Get Receipt
+                        </button>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -1345,6 +1355,7 @@ export default function InvoiceDetailPage() {
         </div>
       </div>
       </div>
+      <PaymentReceiptModal paymentId={receiptPaymentId} onClose={() => setReceiptPaymentId(null)} />
     </div>
   );
 }

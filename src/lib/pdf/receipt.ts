@@ -25,6 +25,205 @@ interface ReceiptPDFData {
   company: CompanyInfo;
 }
 
+interface PaymentReceiptPDFData {
+  payment: {
+    payment_number: string;
+    payment_date: string;
+    amount: number;
+    currency: string;
+    payment_method: string;
+    reference_number: string | null;
+    notes: string | null;
+  };
+  applications: Array<{
+    amount_applied: number;
+    invoice: {
+      invoice_number: string;
+      invoice_date?: string | null;
+      document_type?: string;
+    } | null;
+  }>;
+  customer: Customer;
+  company: CompanyInfo;
+}
+
+// Renders a receipt directly from a payment record (payments_received), for payments that
+// were recorded against an invoice's own balance (Record Payment) or an applied credit,
+// rather than through a standalone receipt document. Shows what the payment was applied to
+// instead of line items, since a bare payment has no items of its own.
+export function generatePaymentReceiptHTML(data: PaymentReceiptPDFData): string {
+  const { payment, applications, customer } = data;
+
+  // Matches the invoice's own print design (src/app/dashboard/invoices/[id]/page.tsx
+  // handlePrint) - light gray borders, rounded info boxes, status pills - rather than the
+  // older navy/green look generateReceiptHTML still uses, so a payment receipt looks like it
+  // belongs to the same set of documents as a printed invoice.
+  const formatCurrency = (amount: number) => {
+    return currencyFormatter(amount, payment.currency as any || 'USD');
+  };
+
+  const formatDate = (date: string) => {
+    return new Date(date).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+    });
+  };
+
+  const documentLabel = (documentType?: string) => {
+    if (documentType === 'pos_sale') return 'POS Sale';
+    if (documentType === 'receipt') return 'Receipt';
+    return 'Invoice';
+  };
+
+  return `
+    <!DOCTYPE html>
+    <html>
+    <head>
+      <meta charset="utf-8">
+      <title>Receipt ${payment.payment_number}</title>
+      <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+          font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+          color: #111827;
+          background: white;
+          padding: 40px;
+        }
+        .header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          margin-bottom: 30px;
+          border-bottom: 2px solid #e5e7eb;
+          padding-bottom: 20px;
+        }
+        .company-section { display: flex; align-items: center; }
+        .logo { width: 200px; height: 200px; margin-right: 20px; border-radius: 8px; object-fit: contain; }
+        .company-info h1 { font-size: 24px; font-weight: bold; color: #1e3a5f; margin-bottom: 8px; }
+        .company-info .address { font-size: 11px; color: #6b7280; margin-bottom: 3px; line-height: 1.5; }
+        .receipt-header { text-align: right; }
+        .receipt-header h2 { font-size: 28px; font-weight: bold; color: #1e3a5f; margin-bottom: 4px; }
+        .receipt-header .number { font-size: 14px; color: #6b7280; }
+        .status-badge {
+          display: inline-block;
+          padding: 4px 12px;
+          border-radius: 12px;
+          font-size: 11px;
+          font-weight: 600;
+          text-transform: uppercase;
+          margin-top: 8px;
+          background: #d1fae5;
+          color: #065f46;
+        }
+        .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin: 25px 0; }
+        .section { border: 1px solid #e5e7eb; border-radius: 8px; padding: 15px; background: #f9fafb; }
+        .section h3 { font-size: 12px; font-weight: bold; color: #6b7280; margin-bottom: 10px; text-transform: uppercase; }
+        .section p { font-size: 14px; color: #111827; margin-bottom: 4px; }
+        .section .label { font-size: 12px; color: #6b7280; }
+        .section .value { font-size: 14px; color: #111827; font-weight: 500; }
+        .items-table { width: 100%; border-collapse: collapse; margin: 25px 0; }
+        .items-table thead { background: #f9fafb; }
+        .items-table th { text-align: left; padding: 12px; font-size: 12px; font-weight: bold; color: #6b7280; text-transform: uppercase; border-bottom: 2px solid #e5e7eb; }
+        .items-table th.text-right, .items-table td.text-right { text-align: right; }
+        .items-table td { padding: 12px; border-bottom: 1px solid #e5e7eb; }
+        .totals-section { margin: 30px 0; padding: 20px; border: 2px solid #e5e7eb; border-radius: 8px; display: flex; justify-content: flex-end; }
+        .totals-box { min-width: 300px; }
+        .total-row { display: flex; justify-content: space-between; padding: 8px 0; font-size: 18px; font-weight: bold; color: #16a34a; }
+        .notes-section { margin: 25px 0; padding: 20px; background: #f9fafb; border-radius: 8px; }
+        .notes-section h3 { font-size: 12px; font-weight: bold; color: #6b7280; margin-bottom: 10px; text-transform: uppercase; }
+        .notes-section p { font-size: 14px; color: #111827; white-space: pre-wrap; }
+        .footer { margin-top: 40px; padding-top: 20px; border-top: 1px solid #e5e7eb; text-align: center; font-size: 11px; color: #6b7280; }
+        @media print { body { padding: 20px; } @page { margin: 0.5in; } }
+      </style>
+    </head>
+    <body>
+      <div class="header">
+        <div class="company-section">
+          ${data.company.logo_url ? `<img src="${data.company.logo_url}" alt="${data.company.name} Logo" class="logo" />` : ''}
+          <div class="company-info">
+            <h1>${data.company.name}</h1>
+            ${data.company.address ? `<p class="address">${data.company.address}</p>` : ''}
+            ${data.company.city || data.company.country ? `<p class="address">${[data.company.city, data.company.country].filter(Boolean).join(', ')}</p>` : ''}
+            ${data.company.phone ? `<p class="address">Tel: ${data.company.phone}</p>` : ''}
+            ${data.company.email ? `<p class="address">Email: ${data.company.email}</p>` : ''}
+            ${(data.company.contacts || []).map(c => `<p class="address">${c.label}: ${c.value}</p>`).join('')}
+            ${data.company.website ? `<p class="address">Website: ${data.company.website}</p>` : ''}
+            ${[data.company.tax_id ? `TIN: ${data.company.tax_id}` : '', data.company.registration_number ? `Reg. No: ${data.company.registration_number}` : '', data.company.duns_number ? `DUNS: ${data.company.duns_number}` : ''].filter(Boolean).map(s => `<p class="address">${s}</p>`).join('')}
+          </div>
+        </div>
+        <div class="receipt-header">
+          <h2>RECEIPT</h2>
+          <p class="number">#${payment.payment_number}</p>
+          <span class="status-badge">Payment Received</span>
+        </div>
+      </div>
+
+      <div class="details-grid">
+        <div class="section">
+          <h3>Received From</h3>
+          <p><strong>${customer.name}</strong></p>
+          ${customer.email ? `<p>${customer.email}</p>` : ''}
+          ${customer.phone ? `<p>${customer.phone}</p>` : ''}
+          ${customer.address_line1 ? `<p style="margin-top: 8px;">${customer.address_line1}</p>` : ''}
+          ${customer.city ? `<p>${[customer.city, customer.state, customer.zip_code].filter(Boolean).join(', ')}</p>` : ''}
+        </div>
+        <div class="section">
+          <h3>Receipt Details</h3>
+          <p><span class="label">Payment Date:</span> <span class="value">${formatDate(payment.payment_date)}</span></p>
+          <p><span class="label">Payment Method:</span> <span class="value" style="text-transform: capitalize;">${payment.payment_method.replace('_', ' ')}</span></p>
+          ${payment.reference_number ? `<p><span class="label">Reference:</span> <span class="value">${payment.reference_number}</span></p>` : ''}
+        </div>
+      </div>
+
+      <table class="items-table">
+        <thead>
+          <tr>
+            <th>Applied To</th>
+            <th>Document #</th>
+            <th>Date</th>
+            <th class="text-right">Amount Applied</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${applications.length > 0 ? applications.map(app => `
+            <tr>
+              <td>${app.invoice ? documentLabel(app.invoice.document_type) : 'Unapplied credit'}</td>
+              <td>${app.invoice?.invoice_number || '-'}</td>
+              <td>${app.invoice?.invoice_date ? formatDate(app.invoice.invoice_date) : '-'}</td>
+              <td class="text-right">${formatCurrency(Number(app.amount_applied))}</td>
+            </tr>
+          `).join('') : `
+            <tr><td colspan="4">Not yet applied to an invoice</td></tr>
+          `}
+        </tbody>
+      </table>
+
+      <div class="totals-section">
+        <div class="totals-box">
+          <div class="total-row">
+            <span>Amount Received</span>
+            <span>${formatCurrency(Number(payment.amount))}</span>
+          </div>
+        </div>
+      </div>
+
+      ${payment.notes ? `
+      <div class="notes-section">
+        <h3>Notes</h3>
+        <p>${payment.notes}</p>
+      </div>
+      ` : ''}
+
+      <div class="footer">
+        <p>This is a computer-generated document. No signature required.</p>
+        <p>Generated on ${new Date().toLocaleString()}</p>
+      </div>
+    </body>
+    </html>
+  `;
+}
+
 export function generateReceiptHTML(data: ReceiptPDFData): string {
   const { invoice, lineItems, customer } = data;
 
