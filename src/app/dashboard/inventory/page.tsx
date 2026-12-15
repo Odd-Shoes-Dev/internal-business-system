@@ -1,8 +1,9 @@
 'use client';
 
 import { confirmDialog } from '@/components/confirm-dialog';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import toast from 'react-hot-toast';
 import { useCompany } from '@/contexts/company-context';
 import { formatCurrency as currencyFormatter } from '@/lib/currency';
 import {
@@ -18,6 +19,7 @@ import {
   TrashIcon,
   CheckIcon,
   XMarkIcon,
+  EllipsisVerticalIcon,
 } from '@heroicons/react/24/outline';
 
 interface Category {
@@ -54,7 +56,19 @@ export default function InventoryPage() {
   const [addingCategory, setAddingCategory] = useState(false);
   const [savingCategory, setSavingCategory] = useState(false);
   const [editingCategory, setEditingCategory] = useState<{ id: string; name: string } | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const pageSize = 20;
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setOpenMenuId(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (!company?.id) return;
@@ -191,6 +205,25 @@ export default function InventoryPage() {
 
   const formatCurrency = (amount: number, currency: string = company?.currency || 'USD') => {
     return currencyFormatter(amount, currency as any);
+  };
+
+  const handleDeleteItem = async (id: string) => {
+    if (!await confirmDialog('Are you sure you want to delete this item? This action cannot be undone.')) {
+      return;
+    }
+    try {
+      const response = await fetch(`/api/products/${id}`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.error || 'Failed to delete item');
+      setAllItems((prev) => prev.filter((i) => i.id !== id));
+      loadStats();
+    } catch (error) {
+      console.error('Failed to delete item:', error);
+      toast.error(error instanceof Error ? error.message : 'Failed to delete item');
+    }
   };
 
   // Services (and other untracked items) have no stock to report
@@ -525,6 +558,7 @@ export default function InventoryPage() {
                     <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Unit Cost</th>
                     <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Total Value</th>
                     <th className="text-left py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Status</th>
+                    <th className="text-right py-5 px-6 text-sm font-bold text-blueox-primary-dark uppercase tracking-wide">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -567,6 +601,36 @@ export default function InventoryPage() {
                         <span className={`badge ${status.class}`}>
                           {status.label}
                         </span>
+                      </td>
+                      <td className="py-4 px-6">
+                        <div className="relative flex justify-end" ref={openMenuId === item.id ? menuRef : undefined}>
+                          <button
+                            onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)}
+                            className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-colors"
+                            title="More actions"
+                          >
+                            <EllipsisVerticalIcon className="w-5 h-5" />
+                          </button>
+                          {openMenuId === item.id && (
+                            <div className="absolute right-0 bottom-8 z-10 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[130px]">
+                              <Link
+                                href={`/dashboard/inventory/${item.id}/edit`}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                onClick={() => setOpenMenuId(null)}
+                              >
+                                <PencilIcon className="w-4 h-4" />
+                                Edit
+                              </Link>
+                              <button
+                                onClick={() => { setOpenMenuId(null); handleDeleteItem(item.id); }}
+                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                              >
+                                <TrashIcon className="w-4 h-4" />
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -621,12 +685,42 @@ export default function InventoryPage() {
                           {formatCurrency((item.quantity_on_hand || 0) * (item.cost_price || 0), item.currency)}
                         </span>
                       </div>
-                      <Link
-                        href={`/dashboard/inventory/${item.id}`}
-                        className="inline-flex items-center gap-2 bg-gradient-to-r from-blueox-primary to-blueox-primary-dark text-white px-4 py-2 rounded-xl font-semibold text-sm hover:shadow-lg transition-all duration-300 hover:scale-105"
-                      >
-                        Manage
-                      </Link>
+                      <div className="flex items-center gap-2">
+                        <div className="relative" ref={openMenuId === item.id ? menuRef : undefined}>
+                          <button
+                            onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)}
+                            className="p-2 rounded-xl border border-blueox-primary/20 text-gray-500 hover:text-gray-700 hover:border-blueox-primary/40 transition-colors"
+                            title="More actions"
+                          >
+                            <EllipsisVerticalIcon className="w-4 h-4" />
+                          </button>
+                          {openMenuId === item.id && (
+                            <div className="absolute right-0 bottom-11 z-10 bg-white border border-gray-200 rounded-lg shadow-lg py-1 min-w-[130px]">
+                              <Link
+                                href={`/dashboard/inventory/${item.id}/edit`}
+                                className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-50 flex items-center gap-2"
+                                onClick={() => setOpenMenuId(null)}
+                              >
+                                <PencilIcon className="w-4 h-4" />
+                                Edit
+                              </Link>
+                              <button
+                                onClick={() => { setOpenMenuId(null); handleDeleteItem(item.id); }}
+                                className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2"
+                              >
+                                <TrashIcon className="w-4 h-4" />
+                                Delete
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                        <Link
+                          href={`/dashboard/inventory/${item.id}`}
+                          className="inline-flex items-center gap-2 bg-gradient-to-r from-blueox-primary to-blueox-primary-dark text-white px-4 py-2 rounded-xl font-semibold text-sm hover:shadow-lg transition-all duration-300 hover:scale-105"
+                        >
+                          Manage
+                        </Link>
+                      </div>
                     </div>
                   </div>
                 </div>
