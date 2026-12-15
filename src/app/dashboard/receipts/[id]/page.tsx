@@ -233,13 +233,18 @@ export default function ReceiptDetailPage() {
     
     setSubmitting(true);
     try {
-      const response = await fetch(`/api/receipts/${params.id}/payment`, {
+      const response = await fetch(`/api/receipts`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          company_id: company?.id,
+          customer_id: receipt!.customer_id,
+          payment_date: new Date().toISOString().slice(0, 10),
           amount,
+          currency: receipt!.currency || 'USD',
           payment_method: paymentMethod,
           notes: paymentNotes,
+          invoice_id: params.id,
         }),
       });
 

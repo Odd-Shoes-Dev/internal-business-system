@@ -69,6 +69,8 @@ export default function NewReceiptPage() {
   const defaultTaxRate = (company?.sales_tax_rate ?? 0) / 100;
   const [exchangeRates, setExchangeRates] = useState<Record<string, number>>({});
   const [previousCurrency, setPreviousCurrency] = useState(company?.currency || 'USD');
+  const [bankAccounts, setBankAccounts] = useState<Array<{ id: string; name: string; bank_name?: string }>>([]);
+  const [bankAccountId, setBankAccountId] = useState('');
 
   const {
     register,
@@ -105,6 +107,7 @@ export default function NewReceiptPage() {
   const watchLines = watch('lines');
   const watchCurrency = watch('currency');
   const watchCustomerId = watch('customer_id');
+  const watchPaymentMethod = watch('payment_method');
   const watchAmountPaid = watch('amount_paid');
 
   useEffect(() => {
@@ -135,11 +138,14 @@ export default function NewReceiptPage() {
         return;
       }
 
-      const [customersRes, productsRes] = await Promise.all([
+      const [customersRes, productsRes, bankAccountsRes] = await Promise.all([
         fetch(`/api/customers?company_id=${encodeURIComponent(company.id)}&active=true&limit=200`, {
           credentials: 'include',
         }),
         fetch(`/api/products?company_id=${encodeURIComponent(company.id)}&active=true&limit=200`, {
+          credentials: 'include',
+        }),
+        fetch(`/api/bank-accounts?company_id=${encodeURIComponent(company.id)}&active=true`, {
           credentials: 'include',
         }),
       ]);
@@ -153,6 +159,14 @@ export default function NewReceiptPage() {
 
       setCustomers(customersPayload.data || []);
       setProducts(productsPayload.data || []);
+
+      if (bankAccountsRes.ok) {
+        const bankAccountsPayload = await bankAccountsRes.json();
+        const accounts = bankAccountsPayload.data || [];
+        setBankAccounts(accounts);
+        const primary = accounts.find((a: any) => a.is_primary) || accounts[0];
+        if (primary) setBankAccountId(primary.id);
+      }
     } catch (error) {
       console.error('Failed to load data:', error);
     }
@@ -467,20 +481,29 @@ export default function NewReceiptPage() {
         throw new Error('Invalid receipt response');
       }
 
+      // Every customer payment, from any screen, goes through /api/receipts - it's what
+      // creates the real ledger entry and keeps the Bank & Cash page in sync. Applied
+      // against whichever invoice-shaped document is actually meant to be paid: a linked
+      // existing invoice if one was selected, otherwise this receipt document itself.
       if (amountPaid > 0) {
         const baseCurrency = company?.currency || 'USD';
         const receiptCurrency = data.currency || baseCurrency;
         const exchangeRate = getExchangeRate(receiptCurrency, baseCurrency, exchangeRates);
-        const paymentResponse = await fetch(`/api/receipts/${receipt.id}/payment`, {
+        const paymentResponse = await fetch('/api/receipts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
           body: JSON.stringify({
+            company_id: company!.id,
+            customer_id: data.customer_id,
+            payment_date: data.receipt_date,
             amount: amountPaid,
             currency: receiptCurrency,
             exchange_rate: exchangeRate,
             payment_method: data.payment_method,
+            bank_account_id: data.payment_method !== 'cash' ? bankAccountId || null : null,
             notes: data.notes || 'Payment recorded during receipt creation',
+            invoice_id: selectedInvoice?.id || receipt.id,
           }),
         });
 
@@ -488,16 +511,6 @@ export default function NewReceiptPage() {
           const payload = await paymentResponse.json().catch(() => ({}));
           throw new Error(payload.error || 'Failed to record payment');
         }
-      }
-
-      // If a linked invoice was selected, update its amount_paid and status
-      if (selectedInvoice?.id && amountPaid > 0) {
-        await fetch(`/api/invoices/${selectedInvoice.id}/apply-payment`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          credentials: 'include',
-          body: JSON.stringify({ amount: amountPaid }),
-        });
       }
 
       // Keep local totals consistent with UI expectations.
@@ -622,6 +635,24 @@ export default function NewReceiptPage() {
                   <option value="other">Other</option>
                 </select>
               </div>
+
+              {watchPaymentMethod !== 'cash' && (
+                <div className="form-group">
+                  <label className="label">Bank Account</label>
+                  {bankAccounts.length > 0 ? (
+                    <select value={bankAccountId} onChange={(e) => setBankAccountId(e.target.value)} className="input">
+                      {bankAccounts.map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}{a.bank_name ? ` (${a.bank_name})` : ''}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-xs text-gray-500">
+                      No bank accounts set up yet, this payment will be recorded against your default cash account.{' '}
+                      <Link href="/dashboard/bank" className="text-blueox-primary hover:underline">Set one up</Link>
+                    </p>
+                  )}
+                </div>
+              )}
 
               <div className="form-group">
                 <label className="label">Currency *</label>

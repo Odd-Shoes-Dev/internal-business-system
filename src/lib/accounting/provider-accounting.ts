@@ -1,4 +1,4 @@
-import { getExchangeRate, getRatesMap } from '@/lib/exchange-rates';
+import { convertCurrency, getExchangeRate, getRatesMap } from '@/lib/exchange-rates';
 import type { DbProvider } from '@/lib/provider/types';
 import {
   allocateFifo,
@@ -337,13 +337,31 @@ export async function createReceiptJournalEntryWithDb(
     payment_method: string;
     company_id: string;
     currency?: string;
+    // The real bank/cash account the money landed in, if one was chosen. When given, the
+    // ledger posting uses *its* linked account (falling back to the generic payment-method
+    // account only if it has none) and a matching bank_transactions deposit is recorded, the
+    // same way paying an invoice directly already did - previously only that one path kept
+    // the Bank & Cash page in sync; a receipt with no bank account chosen behaves exactly as
+    // before (the generic payment-method account, no bank_transactions row).
+    bankAccountId?: string | null;
   },
   createdBy: string
 ): Promise<{ success: boolean; journalEntryId?: string; error?: string }> {
   try {
     const arAccountId = await getAccountIdByCode(q, '1100', receipt.company_id);
+
+    let bankAccount: { id: string; gl_account_id: string | null; currency: string | null } | null = null;
+    if (receipt.bankAccountId) {
+      const bankAccountResult = await q.query<{ id: string; gl_account_id: string | null; currency: string | null }>(
+        'SELECT id, gl_account_id, currency FROM bank_accounts WHERE id = $1 AND company_id = $2 LIMIT 1',
+        [receipt.bankAccountId, receipt.company_id]
+      );
+      bankAccount = bankAccountResult.rows[0] || null;
+    }
+
     // Fall back to Cash on Hand if a company has no account for the method (e.g. 1040 Mobile Money)
     const cashAccountId =
+      bankAccount?.gl_account_id ||
       (await getAccountIdByCode(q, depositAccountCodeForMethod(receipt.payment_method), receipt.company_id)) ||
       (await getAccountIdByCode(q, '1000', receipt.company_id));
 
@@ -376,14 +394,39 @@ export async function createReceiptJournalEntryWithDb(
       return { success: false, error: 'Failed to create journal entry header' };
     }
 
-    await q.query(
+    const cashLine = await q.query<{ id: string }>(
       `INSERT INTO journal_lines (
          journal_entry_id, line_number, account_id, debit, credit, description,
          currency, exchange_rate, base_debit, base_credit
-       ) VALUES ($1, 1, $2, $3, 0, $4, $5, $6, $7, 0)`,
+       ) VALUES ($1, 1, $2, $3, 0, $4, $5, $6, $7, 0)
+       RETURNING id`,
       [journalEntryId, cashAccountId, receipt.total, `Cash received - Receipt ${receipt.receipt_number}`,
        currency, exchangeRate, baseTotal]
     );
+
+    // Keep the Bank & Cash page in sync: a payment received into a specific bank account is
+    // also a deposit on that account's own transaction ledger. bank_transactions has no
+    // currency column - amount must be converted into the bank account's own currency.
+    if (bankAccount) {
+      const bankCurrency = bankAccount.currency || currency;
+      const { baseCurrency } = await getBaseCurrencyAndRate(q, currency, receipt.company_id);
+      const ratesMap = await getRatesMap(q, baseCurrency);
+      const bankTxAmount = convertCurrency(receipt.total, currency, bankCurrency, ratesMap);
+      await q.query(
+        `INSERT INTO bank_transactions (
+           bank_account_id, transaction_date, transaction_type, description,
+           amount, reference_number, matched_journal_line_id
+         ) VALUES ($1, $2, 'deposit', $3, $4, $5, $6)`,
+        [
+          bankAccount.id,
+          receipt.receipt_date,
+          `Payment received - Receipt ${receipt.receipt_number}`,
+          Math.abs(bankTxAmount),
+          receipt.receipt_number,
+          cashLine.rows[0]?.id || null,
+        ]
+      );
+    }
 
     await q.query(
       `INSERT INTO journal_lines (
@@ -702,4 +745,45 @@ export async function returnStockWithDb(
   }
 ): Promise<void> {
   await putStockInWithDb(q, { ...input, movementType: 'return' });
+}
+
+// Keeps a tour booking's own amount_paid/status in step with all of its invoices.
+// Call this any time a payment is applied to an invoice that has a booking_id, whether the
+// payment was just recorded or is an existing credit being applied after the fact.
+export async function syncBookingPaymentStatusWithDb(q: QueryExecutor, bookingId: string): Promise<void> {
+  const allBookingInvoices = await q.query<{ total: number; amount_paid: number; currency: string }>(
+    'SELECT total, amount_paid, currency FROM invoices WHERE booking_id = $1',
+    [bookingId]
+  );
+  const bookingResult = await q.query<{ total: number; status: string; currency: string }>(
+    'SELECT total, status, currency FROM bookings WHERE id = $1 LIMIT 1',
+    [bookingId]
+  );
+  const booking = bookingResult.rows[0];
+  if (!booking) return;
+
+  const bookingRatesMap = await getRatesMap(q, booking.currency);
+  let totalPaidAcrossInvoices = 0;
+  for (const inv of allBookingInvoices.rows) {
+    totalPaidAcrossInvoices += convertCurrency(
+      Number(inv.amount_paid || 0),
+      inv.currency || booking.currency,
+      booking.currency,
+      bookingRatesMap
+    );
+  }
+
+  let newBookingStatus = booking.status;
+  const bookingTotal = Number(booking.total || 0);
+  if (totalPaidAcrossInvoices >= bookingTotal) {
+    newBookingStatus = 'fully_paid';
+  } else if (totalPaidAcrossInvoices > 0 && !['fully_paid', 'completed'].includes(booking.status)) {
+    newBookingStatus = 'deposit_paid';
+  }
+
+  await q.query('UPDATE bookings SET amount_paid = $2, status = $3 WHERE id = $1', [
+    bookingId,
+    totalPaidAcrossInvoices,
+    newBookingStatus,
+  ]);
 }
