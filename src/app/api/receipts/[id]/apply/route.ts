@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { requireCompanyAccess, requireSessionUser } from '@/lib/provider/route-guards';
+import { syncBookingPaymentStatusWithDb } from '@/lib/accounting/provider-accounting';
 
 // POST /api/receipts/[id]/apply - Apply an unapplied payment to an invoice
 export async function POST(request: NextRequest, context: any) {
@@ -47,7 +48,7 @@ export async function POST(request: NextRequest, context: any) {
 
     // Validate invoice belongs to same customer and company
     const invoiceResult = await db.query<any>(
-      'SELECT id, customer_id, total, amount_paid, status FROM invoices WHERE id = $1 AND company_id = $2 LIMIT 1',
+      'SELECT id, customer_id, total, amount_paid, status, booking_id FROM invoices WHERE id = $1 AND company_id = $2 LIMIT 1',
       [invoice_id, payment.company_id]
     );
     const invoice = invoiceResult.rows[0];
@@ -88,6 +89,10 @@ export async function POST(request: NextRequest, context: any) {
         'UPDATE invoices SET amount_paid = $2, status = $3::invoice_status, updated_at = NOW() WHERE id = $1',
         [invoice_id, newAmountPaid, newStatus]
       );
+
+      if (invoice.booking_id) {
+        await syncBookingPaymentStatusWithDb(tx, invoice.booking_id);
+      }
     });
 
     return NextResponse.json({ success: true, message: 'Payment applied to invoice successfully' });

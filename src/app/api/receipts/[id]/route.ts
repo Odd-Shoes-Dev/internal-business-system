@@ -45,7 +45,8 @@ export async function GET(request: NextRequest, context: any) {
               i.invoice_date,
               i.total AS invoice_total,
               i.amount_paid AS invoice_amount_paid,
-              i.status AS invoice_status
+              i.status AS invoice_status,
+              i.document_type AS invoice_document_type
        FROM payment_applications pa
        LEFT JOIN invoices i ON i.id = pa.invoice_id
        WHERE pa.payment_id = $1
@@ -94,6 +95,7 @@ export async function GET(request: NextRequest, context: any) {
                 total: app.invoice_total,
                 amount_paid: app.invoice_amount_paid,
                 status: app.invoice_status,
+                document_type: app.invoice_document_type,
               }
             : null,
         })),

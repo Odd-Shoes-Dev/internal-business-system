@@ -10,14 +10,43 @@ import {
   MagnifyingGlassIcon,
   FunnelIcon,
 } from '@heroicons/react/24/outline';
-import type { Invoice, Customer } from '@/types/database';
 import { PageHeader } from '@/components/page-header';
+import { PaymentReceiptModal } from '@/components/payment-receipt-modal';
+
+interface PaymentApplication {
+  id: string;
+  amount_applied: number;
+  invoice: {
+    id: string;
+    invoice_number: string;
+    document_type?: string;
+  } | null;
+}
+
+interface PaymentRow {
+  id: string;
+  payment_number: string;
+  payment_date: string;
+  amount: number;
+  currency: string;
+  payment_method: string;
+  reference_number: string | null;
+  customer: { id: string; name: string | null } | null;
+  payment_applications: PaymentApplication[];
+}
+
+function documentLabel(documentType?: string) {
+  if (documentType === 'pos_sale') return 'POS Sale';
+  if (documentType === 'receipt') return 'Receipt';
+  return 'Invoice';
+}
 
 export default function ReceiptsPage() {
   const { company } = useCompany();
-  const [receipts, setReceipts] = useState<(Invoice & { customers: Customer; related_invoice_id?: string })[]>([]);
+  const [receipts, setReceipts] = useState<PaymentRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeReceiptId, setActiveReceiptId] = useState<string | null>(null);
   const [stats, setStats] = useState({
     totalAmount: 0,
     totalCount: 0,
@@ -42,11 +71,14 @@ export default function ReceiptsPage() {
 
       const params = new URLSearchParams({
         company_id: company.id,
-        document_type: 'receipt',
         limit: '200',
       });
 
-      const response = await fetch(`/api/invoices?${params.toString()}`, {
+      // Every real payment - Record Payment, a standalone receipt, or a POS sale - lands in
+      // payments_received, so this one endpoint is the full list of "receipts" regardless of
+      // which screen recorded them. Applying an existing credit doesn't add a new row here,
+      // since it's not new money - it just links the same payment to another invoice.
+      const response = await fetch(`/api/receipts?${params.toString()}`, {
         credentials: 'include',
       });
       if (!response.ok) {
@@ -54,8 +86,7 @@ export default function ReceiptsPage() {
       }
 
       const payload = await response.json();
-      const data = payload.data || [];
-      setReceipts(data);
+      setReceipts(payload.data || []);
     } catch (error) {
       console.error('Failed to load receipts:', error);
     } finally {
@@ -93,20 +124,14 @@ export default function ReceiptsPage() {
     });
   };
 
-  const formatTime = (date: string) => {
-    return new Date(date).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
-
   const filteredReceipts = receipts.filter((receipt) => {
     if (!searchQuery) return true;
     const query = searchQuery.toLowerCase();
     return (
-      receipt.receipt_number?.toLowerCase().includes(query) ||
-      receipt.customers?.name?.toLowerCase().includes(query) ||
-      (receipt as any).reference_invoice_number?.toLowerCase().includes(query)
+      receipt.payment_number?.toLowerCase().includes(query) ||
+      receipt.customer?.name?.toLowerCase().includes(query) ||
+      receipt.reference_number?.toLowerCase().includes(query) ||
+      receipt.payment_applications.some((app) => app.invoice?.invoice_number?.toLowerCase().includes(query))
     );
   });
 
@@ -118,14 +143,14 @@ export default function ReceiptsPage() {
         <div className="absolute top-60 right-16 w-24 h-24 bg-blueox-accent/10 rounded-full blur-lg"></div>
         <div className="absolute bottom-40 left-1/3 w-20 h-20 bg-gradient-to-r from-blueox-primary/5 to-blueox-accent/5 rounded-full blur-xl"></div>
       </div>
-      
+
       <div className="relative max-w-7xl mx-auto pb-8 space-y-6">
         <PageHeader
           title="Payment Receipts"
           actions={
             <>
-              <Link 
-                href="/dashboard/receipts/new" 
+              <Link
+                href="/dashboard/receipts/new"
                 className="btn-primary btn-sm inline-flex items-center gap-1.5"
               >
                 <PlusIcon className="w-4 h-4" />
@@ -165,12 +190,12 @@ export default function ReceiptsPage() {
           <FunnelIcon className="w-5 h-5 text-blueox-primary" />
           <h3 className="text-lg font-bold text-blueox-primary-dark">Search</h3>
         </div>
-        
+
         <div className="relative">
           <MagnifyingGlassIcon className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
           <input
             type="text"
-            placeholder="Search by receipt number, customer, or related invoice..."
+            placeholder="Search by receipt number, customer, or applied invoice..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-12 pr-4 py-3 bg-white/80 backdrop-blur-sm border border-blueox-primary/20 rounded-2xl text-gray-900 placeholder-gray-500 focus:ring-2 focus:ring-blueox-primary focus:border-transparent transition-all duration-300 hover:border-blueox-primary/40"
@@ -209,8 +234,8 @@ export default function ReceiptsPage() {
             <p className="text-gray-600 mb-8 max-w-md mx-auto">
               Start recording payment receipts to track customer transactions.
             </p>
-            <Link 
-              href="/dashboard/receipts/new" 
+            <Link
+              href="/dashboard/receipts/new"
               className="inline-flex items-center gap-3 bg-gradient-to-r from-blueox-primary to-blueox-primary-dark hover:from-blueox-primary-hover hover:to-blueox-primary text-black px-6 py-3 rounded-2xl font-semibold transition-all duration-300 hover:shadow-lg hover:scale-105"
             >
               <PlusIcon className="w-5 h-5" />
@@ -224,57 +249,49 @@ export default function ReceiptsPage() {
                 <tr className="border-b border-blueox-primary/10">
                   <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Receipt #</th>
                   <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Customer</th>
-                  <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Related Invoice</th>
-                  <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Receipt Date</th>
-                  <th className="text-right py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Amount Paid</th>
+                  <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Applied To</th>
+                  <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Date</th>
+                  <th className="text-right py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Amount</th>
                   <th className="text-left py-4 px-6 text-sm font-semibold text-blueox-primary-dark">Payment Method</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredReceipts.map((receipt) => (
-                  <tr 
+                  <tr
                     key={receipt.id}
-                    className="border-b border-blueox-primary/5 hover:bg-blueox-primary/5 transition-colors duration-200"
+                    onClick={() => setActiveReceiptId(receipt.id)}
+                    className="border-b border-blueox-primary/5 hover:bg-blueox-primary/5 transition-colors duration-200 cursor-pointer"
                   >
                     <td className="py-4 px-6">
-                      <Link
-                        href={`/dashboard/receipts/${receipt.id}`}
-                        className="text-blueox-primary hover:text-blueox-primary-hover font-semibold hover:underline transition-all duration-200"
-                      >
-                        {receipt.receipt_number}
-                      </Link>
+                      <span className="text-blueox-primary font-semibold">{receipt.payment_number}</span>
                     </td>
-                    <td className="py-4 px-6 text-gray-900 font-medium">{receipt.customers?.name || 'Unknown'}</td>
+                    <td className="py-4 px-6 text-gray-900 font-medium">{receipt.customer?.name || 'Unknown'}</td>
                     <td className="py-4 px-6">
-                      {(receipt as any).reference_invoice_number ? (
-                        receipt.related_invoice_id ? (
-                          <Link
-                            href={`/dashboard/invoices/${receipt.related_invoice_id}`}
-                            className="text-blue-600 hover:underline font-medium transition-all duration-200"
-                          >
-                            {(receipt as any).reference_invoice_number}
-                          </Link>
-                        ) : (
-                          <span className="text-blue-600 font-medium">
-                            {(receipt as any).reference_invoice_number}
-                          </span>
-                        )
+                      {receipt.payment_applications.length === 0 ? (
+                        <span className="text-gray-400">Unapplied</span>
                       ) : (
-                        <span className="text-gray-400">-</span>
+                        <div className="space-y-0.5">
+                          {receipt.payment_applications.slice(0, 2).map((app) => (
+                            <div key={app.id} className="text-sm">
+                              <span className="text-gray-400 mr-1">{documentLabel(app.invoice?.document_type)}</span>
+                              <span className="text-blue-600 font-medium">{app.invoice?.invoice_number || '-'}</span>
+                            </div>
+                          ))}
+                          {receipt.payment_applications.length > 2 && (
+                            <span className="text-xs text-gray-400">+{receipt.payment_applications.length - 2} more</span>
+                          )}
+                        </div>
                       )}
                     </td>
                     <td className="py-4 px-6">
-                      <div>
-                        <div className="font-medium text-gray-900">{formatDate(receipt.invoice_date)}</div>
-                        <div className="text-sm text-gray-500 mt-1">{formatTime(receipt.created_at)}</div>
-                      </div>
+                      <div className="font-medium text-gray-900">{formatDate(receipt.payment_date)}</div>
                     </td>
                     <td className="py-4 px-6 text-right font-semibold text-green-600">
-                      {formatCurrency(Number((receipt as any).amount || (receipt as any).amount_paid || (receipt as any).total || (receipt as any).total_amount || 0), (receipt.currency || company?.currency || 'USD') as any)}
+                      {formatCurrency(Number(receipt.amount || 0), receipt.currency || company?.currency || 'USD')}
                     </td>
                     <td className="py-4 px-6">
-                      <span className="inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold bg-green-100 text-green-700">
-                        {receipt.payment_terms === 0 ? 'Cash' : 'Bank Transfer'}
+                      <span className="inline-flex items-center px-3 py-1 rounded-xl text-xs font-semibold bg-green-100 text-green-700 capitalize">
+                        {receipt.payment_method?.replace('_', ' ')}
                       </span>
                     </td>
                   </tr>
@@ -285,7 +302,7 @@ export default function ReceiptsPage() {
         )}
       </div>
       </div>
+      <PaymentReceiptModal paymentId={activeReceiptId} onClose={() => setActiveReceiptId(null)} />
     </div>
   );
 }
-

@@ -14,6 +14,7 @@ interface Invoice {
   total: number;
   amount_paid: number;
   customer_id: string;
+  company_id: string;
   currency?: SupportedCurrency;
   customer: {
     name: string | null;
@@ -66,6 +67,7 @@ export default function RecordPaymentPage() {
         total: Number(data.total || 0),
         amount_paid: Number(data.amount_paid || 0),
         customer_id: data.customer_id,
+        company_id: data.company_id,
         currency: data.currency,
         customer: data.customers ? { name: data.customers.name } : null,
       });
@@ -118,17 +120,24 @@ export default function RecordPaymentPage() {
         throw new Error('Please select which bank account received this payment');
       }
 
-      const response = await fetch(`/api/invoices/${params.id}/payments`, {
+      // Every customer payment, from any screen, goes through /api/receipts - it's what
+      // creates the receipt number, posts the ledger entry, and keeps the Bank & Cash page
+      // in sync with the account actually chosen.
+      const response = await fetch('/api/receipts', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          company_id: invoice!.company_id,
+          customer_id: invoice!.customer_id,
           payment_date: formData.payment_date,
           amount,
+          currency: invoice!.currency || 'USD',
           payment_method: formData.payment_method,
-          reference: formData.reference_number || null,
+          reference_number: formData.reference_number || null,
           notes: formData.notes || null,
-          bank_account_id: formData.payment_method !== 'cash' ? bankAccountId : null,
+          bank_account_id: formData.payment_method !== 'cash' ? bankAccountId || null : null,
+          invoice_id: params.id,
         }),
       });
 

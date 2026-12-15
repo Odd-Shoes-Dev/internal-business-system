@@ -1,5 +1,5 @@
 ﻿import { NextRequest, NextResponse } from 'next/server';
-import { createReceiptJournalEntryWithDb } from '@/lib/accounting/provider-accounting';
+import { createReceiptJournalEntryWithDb, syncBookingPaymentStatusWithDb } from '@/lib/accounting/provider-accounting';
 import { getCompanyIdFromRequest, requireCompanyAccess, requireSessionUser } from '@/lib/provider/route-guards';
 
 // GET /api/receipts - List customer payments
@@ -79,7 +79,9 @@ export async function GET(request: NextRequest) {
                 pa.amount_applied,
                 i.id AS invoice_ref_id,
                 i.invoice_number,
-                i.total AS invoice_total
+                i.invoice_date,
+                i.total AS invoice_total,
+                i.document_type AS invoice_document_type
          FROM payment_applications pa
          LEFT JOIN invoices i ON i.id = pa.invoice_id
          WHERE pa.payment_id = ANY($1::uuid[])
@@ -96,7 +98,9 @@ export async function GET(request: NextRequest) {
             ? {
                 id: app.invoice_ref_id,
                 invoice_number: app.invoice_number,
+                invoice_date: app.invoice_date,
                 total: app.invoice_total,
+                document_type: app.invoice_document_type,
               }
             : null,
         });
@@ -167,12 +171,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (!body.deposit_to_account_id) {
-      return NextResponse.json(
-        { error: 'Missing deposit_to_account_id - specify which bank/cash account to deposit to' },
-        { status: 400 }
-      );
-    }
+    // deposit_to_account_id (a ledger account) and bank_account_id (a real bank/cash account)
+    // are both optional: a cash payment with no specific account falls back to the generic
+    // ledger account for the payment method, same as paying an invoice directly already did.
+    // bank_account_id is preferred when given - that's what keeps the Bank & Cash page in sync.
 
     // Generate payment number
     const year = new Date(body.payment_date).getFullYear();
@@ -269,11 +271,11 @@ export async function POST(request: NextRequest) {
         `INSERT INTO payments_received (
            company_id, payment_number, customer_id, payment_date, amount,
            currency, exchange_rate, payment_method, reference_number,
-           deposit_to_account_id, notes, created_by
+           deposit_to_account_id, bank_account_id, notes, created_by
          ) VALUES (
            $1, $2, $3, $4, $5,
            $6, $7, $8, $9,
-           $10, $11, $12
+           $10, $11, $12, $13
          )
          RETURNING *`,
         [
@@ -286,23 +288,29 @@ export async function POST(request: NextRequest) {
           body.exchange_rate || 1.0,
           body.payment_method,
           body.reference_number || null,
-          body.deposit_to_account_id,
+          body.deposit_to_account_id || null,
+          body.bank_account_id || null,
           body.notes || null,
           user.id,
         ]
       );
 
       const paymentRow = payment.rows[0];
+      const invoiceOutcomes: Array<{ invoice_id: string; amount_paid: number; status: string; balance: number }> = [];
 
       if (applications.length > 0) {
+        // One payment can be applied across several invoices/bookings; dedupe so a booking
+        // whose two invoices were both paid in this one receipt isn't resynced twice.
+        const bookingIdsTouched = new Set<string>();
+
         for (const app of applications) {
           await tx.query(
             'INSERT INTO payment_applications (payment_id, invoice_id, amount_applied) VALUES ($1, $2, $3)',
             [paymentRow.id, app.invoice_id, app.amount_applied]
           );
 
-          const invoice = await tx.query<{ total: number; amount_paid: number }>(
-            'SELECT total, amount_paid FROM invoices WHERE id = $1 LIMIT 1',
+          const invoice = await tx.query<{ total: number; amount_paid: number; booking_id: string | null }>(
+            'SELECT total, amount_paid, booking_id FROM invoices WHERE id = $1 LIMIT 1',
             [app.invoice_id]
           );
           const invoiceRow = invoice.rows[0];
@@ -315,7 +323,23 @@ export async function POST(request: NextRequest) {
               'UPDATE invoices SET amount_paid = $2, status = $3, updated_at = NOW() WHERE id = $1',
               [app.invoice_id, newAmountPaid, newStatus]
             );
+
+            invoiceOutcomes.push({
+              invoice_id: app.invoice_id,
+              amount_paid: newAmountPaid,
+              status: newStatus,
+              balance: Number(invoiceRow.total || 0) - newAmountPaid,
+            });
+
+            if (invoiceRow.booking_id) bookingIdsTouched.add(invoiceRow.booking_id);
           }
+        }
+
+        // Keep a linked tour booking's own paid amount/status in step with all of its
+        // invoices - this used to only happen when the invoice's own Record Payment page
+        // was used; now it runs no matter which screen recorded the payment.
+        for (const bookingId of bookingIdsTouched) {
+          await syncBookingPaymentStatusWithDb(tx, bookingId);
         }
       }
 
@@ -329,9 +353,13 @@ export async function POST(request: NextRequest) {
           payment_method: paymentRow.payment_method,
           company_id: body.company_id,
           currency: paymentRow.currency || body.currency || 'USD',
+          bankAccountId: body.bank_account_id || null,
         },
         user.id
       );
+      if (!journalResult.success) {
+        throw new Error(journalResult.error || 'Failed to post payment to the ledger');
+      }
 
       if (journalResult.success && journalResult.journalEntryId) {
         await tx.query('UPDATE payments_received SET journal_entry_id = $2 WHERE id = $1', [
@@ -342,10 +370,12 @@ export async function POST(request: NextRequest) {
 
       const paymentDetails = await tx.query<any>(
         `SELECT pr.*, c.id AS customer_ref_id, c.name AS customer_name, c.email AS customer_email,
-                a.id AS deposit_account_id, a.name AS deposit_account_name, a.code AS deposit_account_code
+                a.id AS deposit_account_id, a.name AS deposit_account_name, a.code AS deposit_account_code,
+                ba.id AS bank_account_ref_id, ba.name AS bank_account_name
          FROM payments_received pr
          LEFT JOIN customers c ON c.id = pr.customer_id
          LEFT JOIN accounts a ON a.id = pr.deposit_to_account_id
+         LEFT JOIN bank_accounts ba ON ba.id = pr.bank_account_id
          WHERE pr.id = $1
          LIMIT 1`,
         [paymentRow.id]
@@ -381,6 +411,10 @@ export async function POST(request: NextRequest) {
               code: row.deposit_account_code,
             }
           : null,
+        bank_account: row.bank_account_ref_id
+          ? { id: row.bank_account_ref_id, name: row.bank_account_name }
+          : null,
+        invoice_outcomes: invoiceOutcomes,
         payment_applications: appDetails.rows.map((app) => ({
           id: app.id,
           amount_applied: app.amount_applied,
